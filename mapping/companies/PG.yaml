@@ -1,0 +1,14 @@
+# PG-specific mapping. See NVDA.yaml for the format.
+
+lines:
+  revenue:
+    tags: [[RevenueFromContractWithCustomerExcludingAssessedTax, SalesRevenueNet, Revenues]]
+    note: "PG's 'Revenues' tag is used for a note disclosure in some years; net sales come first."
+  curr_tax_payable:
+    tags: []
+    note: "PG reports taxes payable inside 'Accrued and other liabilities'."
+  curr_leases:
+    tags: []
+    note: "PG reports current lease liabilities inside 'Accrued and other liabilities'."
+
+add_lines: []

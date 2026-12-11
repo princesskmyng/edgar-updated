@@ -1,0 +1,12 @@
+# Correction log: one entry per data issue you report. The fix itself lives in the mapping files
+# (template.yaml, companies/<TICKER>.yaml, unusual_items.yaml); this records what was wrong and why it changed.
+# The app shows these next to the affected values.
+#
+# - id: C001
+#   date: 2026-11-18
+#   ticker: AAPL
+#   period: FY2019          # optional: a year (covers its quarters) or one quarter
+#   line: rnd               # optional
+#   note: "What was reported wrong"
+#   fix: "What changed in the mapping"
+[]

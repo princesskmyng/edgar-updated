@@ -1,0 +1,50 @@
+# "Industry Specific" page: tagged disclosures from the notes. A section shows only when the company reports it.
+# Each item: ranked tags (matched on name, us-gaap or srt), unit (usd | count | pct | raw), and the axes whose
+# breakdowns to show under the total. Operating metrics that only appear in MD&A text are not tagged in XBRL.
+
+sections:
+  - id: backlog
+    label: Backlog
+    items:
+      - {label: Remaining performance obligations, unit: usd, concepts: [RevenueRemainingPerformanceObligation], instant: true}
+  - id: stores
+    label: Stores & Space
+    items:
+      - {label: Number of stores, unit: count, concepts: [NumberOfStores], instant: true, axes: [srt:StatementGeographicalAxis, us-gaap:StatementBusinessSegmentsAxis]}
+      - {label: Square footage, unit: count, concepts: [AreaOfRealEstateProperty], instant: true, axes: [srt:StatementGeographicalAxis, us-gaap:StatementBusinessSegmentsAxis]}
+  - id: oilgas
+    label: Oil & Gas
+    items:
+      - {label: Proved reserves, unit: raw, concepts: [ProvedDevelopedAndUndevelopedReservesNet, ProvedDevelopedAndUndevelopedReservesNetEnergy], instant: true, axes: [srt:ProductOrServiceAxis, srt:StatementGeographicalAxis]}
+      - {label: Proved developed reserves, unit: raw, concepts: [ProvedDevelopedReservesVolume, ProvedDevelopedReservesEnergy], instant: true, axes: [srt:ProductOrServiceAxis, srt:StatementGeographicalAxis]}
+      - {label: Standardized measure of future net cash flows, unit: usd, concepts: [StandardizedMeasureOfDiscountedFutureNetCashFlowsRelatingToProvedOilAndGasReserves], instant: true, axes: [srt:StatementGeographicalAxis]}
+      - {label: Capitalized costs, net, unit: usd, concepts: [CapitalizedCostsOilAndGasProducingActivitiesNet], instant: true, axes: [srt:StatementGeographicalAxis]}
+      - {label: Exploration costs incurred, unit: usd, concepts: [CostsIncurredExplorationCosts], axes: [srt:StatementGeographicalAxis]}
+      - {label: Development costs incurred, unit: usd, concepts: [CostsIncurredDevelopmentCosts], axes: [srt:StatementGeographicalAxis]}
+      - {label: Results of producing activities, unit: usd, concepts: [ResultsOfOperationsOilAndGasProducingActivitiesNetIncomeExcludingCorporateOverheadAndInterestCosts], axes: [srt:StatementGeographicalAxis]}
+  - id: inventory
+    label: Inventory
+    items:
+      - {label: Raw materials, unit: usd, instant: true, concepts: [InventoryRawMaterialsNetOfReserves, InventoryRawMaterials, InventoryRawMaterialsAndSupplies]}
+      - {label: Work in process, unit: usd, instant: true, concepts: [InventoryWorkInProcessNetOfReserves, InventoryWorkInProcess]}
+      - {label: Finished goods, unit: usd, instant: true, concepts: [InventoryFinishedGoodsNetOfReserves, InventoryFinishedGoods]}
+      - {label: LIFO reserve, unit: usd, instant: true, concepts: [InventoryLIFOReserve]}
+  - id: pension
+    label: Pension & Retiree Benefits
+    items:
+      - {label: Benefit obligation, unit: usd, instant: true, concepts: [DefinedBenefitPlanBenefitObligation], axes: [us-gaap:RetirementPlanTypeAxis, us-gaap:RetirementPlanSponsorLocationAxis]}
+      - {label: Plan assets, unit: usd, instant: true, concepts: [DefinedBenefitPlanFairValueOfPlanAssets], axes: [us-gaap:RetirementPlanTypeAxis, us-gaap:RetirementPlanSponsorLocationAxis]}
+      - {label: Funded status, unit: usd, instant: true, concepts: [DefinedBenefitPlanFundedStatusOfPlan], axes: [us-gaap:RetirementPlanTypeAxis, us-gaap:RetirementPlanSponsorLocationAxis]}
+      - {label: Service cost, unit: usd, concepts: [DefinedBenefitPlanServiceCost], axes: [us-gaap:RetirementPlanTypeAxis, us-gaap:RetirementPlanSponsorLocationAxis]}
+      - {label: Interest cost, unit: usd, concepts: [DefinedBenefitPlanInterestCost], axes: [us-gaap:RetirementPlanTypeAxis, us-gaap:RetirementPlanSponsorLocationAxis]}
+      - {label: Expected return on plan assets, unit: usd, concepts: [DefinedBenefitPlanExpectedReturnOnPlanAssets], axes: [us-gaap:RetirementPlanTypeAxis, us-gaap:RetirementPlanSponsorLocationAxis]}
+      - {label: Net periodic benefit cost, unit: usd, concepts: [DefinedBenefitPlanNetPeriodicBenefitCost, DefinedBenefitPlanNetPeriodicBenefitCostCredit], axes: [us-gaap:RetirementPlanTypeAxis, us-gaap:RetirementPlanSponsorLocationAxis]}
+      - {label: Employer contributions, unit: usd, concepts: [DefinedBenefitPlanContributionsByEmployer, DefinedBenefitPlanPlanAssetsContributionsByEmployer], axes: [us-gaap:RetirementPlanTypeAxis, us-gaap:RetirementPlanSponsorLocationAxis]}
+      - {label: Discount rate (obligation), unit: pct, instant: false, concepts: [DefinedBenefitPlanAssumptionsUsedCalculatingBenefitObligationDiscountRate], axes: [us-gaap:RetirementPlanTypeAxis, us-gaap:RetirementPlanSponsorLocationAxis]}
+      - {label: Expected long-term return on assets, unit: pct, concepts: [DefinedBenefitPlanAssumptionsUsedCalculatingNetPeriodicBenefitCostExpectedLongTermReturnOnAssets], axes: [us-gaap:RetirementPlanTypeAxis, us-gaap:RetirementPlanSponsorLocationAxis]}
+  - id: other
+    label: Other Disclosures
+    items:
+      - {label: Advertising expense, unit: usd, concepts: [AdvertisingExpense, MarketingAndAdvertisingExpense]}
+      - {label: Unrecognized tax benefits, unit: usd, instant: true, concepts: [UnrecognizedTaxBenefits]}
+      - {label: Unconditional purchase obligations, unit: usd, instant: true, concepts: [UnrecordedUnconditionalPurchaseObligationBalanceSheetAmount, PurchaseObligation]}

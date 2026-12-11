@@ -1,0 +1,11 @@
+# META-specific mapping. See NVDA.yaml for the format.
+
+lines:
+  accrued_exp:
+    kind: plug
+    formula: "meta_accrued_and_other - curr_leases - curr_tax_payable"
+    require: [meta_accrued_and_other]
+    note: "META reports 'Accrued expenses and other current liabilities' as one line; leases and taxes payable are split out from the notes."
+
+add_lines:
+  - {id: meta_accrued_and_other, label: Accrued expenses and other current liabilities (reported), st: BS, kind: input, unit: usd, hidden: true, tags: [[AccruedLiabilitiesCurrent]]}

@@ -1,0 +1,17 @@
+# XOM-specific mapping. See NVDA.yaml for the format.
+# Exxon reports "Total revenues and other income" and "Total costs and other deductions" with no operating
+# income or cost of sales line. Cost of sales here = total costs less SG&A, interest, D&D, exploration and other taxes.
+# Operating income = revenues and other income less costs, excluding interest expense (includes equity-affiliate income).
+
+lines:
+  cogs:
+    tags: [["CostsAndExpenses - SellingGeneralAndAdministrativeExpense - InterestExpense - DepreciationDepletionAndAmortization - ExplorationExpense - TaxesOther", "CostsAndExpenses - SellingGeneralAndAdministrativeExpense - InterestExpense - DepreciationDepletionAndAmortization - ExplorationExpense"]]
+  da_is:
+    tags: [[DepreciationDepletionAndAmortization]]
+  rnd:
+    tags: []
+    note: "XOM's R&D is a note disclosure inside its cost lines; not broken out here."
+  rep_op_income:
+    tags: [["Revenues - CostsAndExpenses + InterestExpense"]]
+
+add_lines: []

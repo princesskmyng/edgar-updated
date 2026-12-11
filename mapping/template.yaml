@@ -1,0 +1,198 @@
+# Line-item template (the default mapping for every company).
+#
+# kind:
+#   input    - value pulled from XBRL tags (see "tags")
+#   plug     - calculated at build time from "formula" so the statement ties to the reported total
+#   subtotal - formula; missing pieces count as 0
+#   calc     - formula; blank if any piece in "require" is missing (default: all pieces)
+#   meta     - period info (filing date etc.)
+# tags: list of groups. Each group is a ranked list; the first term with a value is used.
+#   Groups are added together. A term can be "Tag", "-Tag", "Tag + Tag2", "dei:Tag", "msft:Tag".
+# unit: usd (shown in $M), shares (shown in M), per_share, pct, date, text
+# derive (quarters): flow (default for usd), avg (weighted shares), none (per-share: direct only, else fallback)
+# hidden: used for plugs/checks, not shown.
+
+lines:
+# ---------------- Income statement ----------------
+- {id: revenue, label: Revenue, st: IS, kind: input, unit: usd, tags: [[RevenueFromContractWithCustomerExcludingAssessedTax, Revenues, SalesRevenueNet, SalesRevenueGoodsNet, SalesRevenueServicesNet, RevenueFromContractWithCustomerIncludingAssessedTax]]}
+- {id: other_revenue, label: Other Revenue, st: IS, kind: input, unit: usd, tags: []}
+- {id: total_revenue, label: Total Revenue, st: IS, kind: subtotal, unit: usd, bold: true, formula: "revenue + other_revenue"}
+- {id: cogs, label: Cost Of Goods Sold, st: IS, kind: input, unit: usd, tags: [[CostOfGoodsAndServicesSold, CostOfRevenue, CostOfGoodsSold, CostOfGoodsAndServiceExcludingDepreciationDepletionAndAmortization]]}
+- {id: gross_profit, label: Gross Profit, st: IS, kind: subtotal, unit: usd, bold: true, formula: "total_revenue - cogs"}
+- {id: sga, label: Selling General & Admin Exp., st: IS, kind: input, unit: usd, tags: [[SellingGeneralAndAdministrativeExpense, "SellingAndMarketingExpense + GeneralAndAdministrativeExpense"]]}
+- {id: rnd, label: R & D Exp., st: IS, kind: input, unit: usd, tags: [[ResearchAndDevelopmentExpense, ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost]]}
+- {id: da_is, label: Depreciation & Amort., st: IS, kind: input, unit: usd, tags: []}
+- {id: other_opex, label: Other Operating Expense/(Income), st: IS, kind: plug, unit: usd, formula: "gross_profit - (rep_op_income - unusual_op) - sga - rnd - da_is", require: [rep_op_income, gross_profit]}
+- {id: other_opex_total, label: Other Operating Exp. Total, st: IS, kind: subtotal, unit: usd, bold: true, formula: "sga + rnd + da_is + other_opex"}
+- {id: op_income, label: Operating Income, st: IS, kind: subtotal, unit: usd, bold: true, formula: "gross_profit - other_opex_total"}
+- {id: interest_expense, label: Interest Expense, st: IS, kind: input, unit: usd, tags: [[-InterestExpense, -InterestExpenseNonoperating, -InterestExpenseDebt]]}
+- {id: interest_income, label: Interest and Invest. Income, st: IS, kind: input, unit: usd, tags: [[InvestmentIncomeInterestAndDividend, InvestmentIncomeInterest, InterestAndOtherIncome]]}
+- {id: net_interest, label: Net Interest Exp., st: IS, kind: subtotal, unit: usd, bold: true, formula: "interest_income + interest_expense"}
+- {id: other_nonop, label: Other Non-Operating Inc. (Exp.), st: IS, kind: plug, unit: usd, formula: "rep_ebt - unusual_total - op_income - net_interest", require: [rep_ebt, op_income]}
+- {id: ebt_excl, label: EBT Excl. Unusual Items, st: IS, kind: subtotal, unit: usd, bold: true, formula: "op_income + net_interest + other_nonop"}
+- {id: impairment_goodwill, label: Impairment of Goodwill, st: IS, kind: input, unit: usd, source: unusual}
+- {id: other_unusual, label: Other Unusual Items, st: IS, kind: input, unit: usd, source: unusual}
+- {id: ebt_incl, label: EBT Incl. Unusual Items, st: IS, kind: subtotal, unit: usd, bold: true, formula: "ebt_excl + impairment_goodwill + other_unusual"}
+- {id: income_tax, label: Income Tax Expense, st: IS, kind: input, unit: usd, tags: [[IncomeTaxExpenseBenefit]]}
+- {id: earnings_cont_ops, label: Earnings from Cont. Ops., st: IS, kind: subtotal, unit: usd, bold: true, formula: "ebt_incl - income_tax"}
+- {id: disc_ops, label: Earnings of Discontinued Ops., st: IS, kind: input, unit: usd, tags: [[IncomeLossFromDiscontinuedOperationsNetOfTax, IncomeLossFromDiscontinuedOperationsNetOfTaxAttributableToReportingEntity]]}
+- {id: extraord, label: Extraord. Item & Account. Change, st: IS, kind: input, unit: usd, tags: [[ExtraordinaryItemNetOfTax]]}
+- {id: ni_to_company, label: Net Income to Company, st: IS, kind: subtotal, unit: usd, bold: true, formula: "earnings_cont_ops + disc_ops + extraord"}
+- {id: minority, label: Minority Int. in Earnings, st: IS, kind: input, unit: usd, tags: [[-NetIncomeLossAttributableToNoncontrollingInterest]]}
+- {id: net_income, label: Net Income, st: IS, kind: subtotal, unit: usd, bold: true, formula: "ni_to_company + minority"}
+- {id: pref_div, label: Pref. Dividends and Other Adj., st: IS, kind: input, unit: usd, tags: [[-PreferredStockDividendsAndOtherAdjustments, -PreferredStockDividendsIncomeStatementImpact, -NetIncomeLossAttributableToParticipatingSecuritiesBasic]]}
+- {id: ni_common_incl, label: NI to Common Incl Extra Items, st: IS, kind: subtotal, unit: usd, bold: true, formula: "net_income + pref_div"}
+- {id: ni_common_excl, label: NI to Common Excl. Extra Items, st: IS, kind: subtotal, unit: usd, bold: true, formula: "ni_common_incl - extraord"}
+- {id: h_ps, label: Per Share Items, st: IS, kind: header}
+- {id: eps_basic, label: Basic EPS, st: IS, kind: input, unit: per_share, derive: none, fallback: "div(ni_common_incl, shares_basic)", tags: [[EarningsPerShareBasic, EarningsPerShareBasicAndDiluted]]}
+- {id: eps_basic_excl, label: Basic EPS Excl. Extra Items, st: IS, kind: calc, unit: per_share, formula: "eps_basic"}
+- {id: shares_basic, label: Weighted Avg. Basic Shares Out., st: IS, kind: input, unit: shares, derive: avg, tags: [[WeightedAverageNumberOfSharesOutstandingBasic]]}
+- {id: eps_diluted, label: Diluted EPS, st: IS, kind: input, unit: per_share, derive: none, fallback: "div(ni_common_incl, shares_diluted)", tags: [[EarningsPerShareDiluted, EarningsPerShareBasicAndDiluted]]}
+- {id: eps_diluted_excl, label: Diluted EPS Excl. Extra Items, st: IS, kind: calc, unit: per_share, formula: "eps_diluted"}
+- {id: shares_diluted, label: Weighted Avg. Diluted Shares Out., st: IS, kind: input, unit: shares, derive: avg, tags: [[WeightedAverageNumberOfDilutedSharesOutstanding]]}
+- {id: norm_eps_basic, label: Normalized Basic EPS, st: IS, kind: calc, unit: per_share, formula: "div(normalized_ni, shares_basic)"}
+- {id: norm_eps_diluted, label: Normalized Diluted EPS, st: IS, kind: calc, unit: per_share, formula: "div(normalized_ni, shares_diluted)"}
+- {id: dps, label: Dividends per Share, st: IS, kind: input, unit: per_share, derive: flow, tags: [[CommonStockDividendsPerShareDeclared, CommonStockDividendsPerShareCashPaid]]}
+- {id: payout_ratio, label: Payout Ratio %, st: IS, kind: calc, unit: pct, formula: "div(-total_div, net_income) * 100"}
+- {id: h_supp, label: Supplemental Items, st: IS, kind: header}
+- {id: ebitda, label: EBITDA, st: IS, kind: calc, unit: usd, formula: "op_income + da_total"}
+- {id: ebita, label: EBITA, st: IS, kind: calc, unit: usd, formula: "op_income + amort_intang"}
+- {id: ebit, label: EBIT, st: IS, kind: calc, unit: usd, formula: "op_income"}
+- {id: ebitdar, label: EBITDAR, st: IS, kind: calc, unit: usd, formula: "ebitda + net_rental"}
+- {id: as_rep_revenue, label: As Reported Total Revenue, st: IS, kind: calc, unit: usd, formula: "total_revenue"}
+- {id: eff_tax_rate, label: Effective Tax Rate %, st: IS, kind: calc, unit: pct, formula: "div(income_tax, ebt_incl) * 100"}
+- {id: cur_dom_tax, label: Current Domestic Taxes, st: IS, kind: input, unit: usd, tags: [[CurrentFederalTaxExpenseBenefit], [CurrentStateAndLocalTaxExpenseBenefit]]}
+- {id: cur_for_tax, label: Current Foreign Taxes, st: IS, kind: input, unit: usd, tags: [[CurrentForeignTaxExpenseBenefit]]}
+- {id: cur_tax, label: Total Current Taxes, st: IS, kind: subtotal, unit: usd, formula: "cur_dom_tax + cur_for_tax"}
+- {id: def_dom_tax, label: Deferred Domestic Taxes, st: IS, kind: input, unit: usd, tags: [[DeferredFederalIncomeTaxExpenseBenefit], [DeferredStateAndLocalIncomeTaxExpenseBenefit]]}
+- {id: def_for_tax, label: Deferred Foreign Taxes, st: IS, kind: input, unit: usd, tags: [[DeferredForeignIncomeTaxExpenseBenefit]]}
+- {id: def_tax, label: Total Deferred Taxes, st: IS, kind: subtotal, unit: usd, formula: "def_dom_tax + def_for_tax"}
+- {id: normalized_ni, label: Normalized Net Income, st: IS, kind: calc, unit: usd, formula: "ebt_excl * (1 - div(income_tax, ebt_incl)) + minority + pref_div", require: [ebt_excl, income_tax, ebt_incl], note: "EBT excl. unusual items x (1 - effective tax rate). Own definition, not CapIQ's."}
+- {id: filing_date, label: Filing Date, st: IS, kind: meta, unit: date}
+- {id: restatement_type, label: Restatement Type, st: IS, kind: meta, unit: text}
+- {id: calc_type, label: Calculation Type, st: IS, kind: meta, unit: text}
+- {id: h_supp_opex, label: Supplemental Operating Expense Items, st: IS, kind: header}
+- {id: rnd_supp, label: R&D Exp., st: IS, kind: calc, unit: usd, formula: "rnd"}
+- {id: net_rental, label: Net Rental Exp., st: IS, kind: input, unit: usd, tags: [[OperatingLeaseCost, OperatingLeasesRentExpenseNet, OperatingLeaseExpense]]}
+- {id: sbc_total, label: Stock-Based Comp. Total, st: IS, kind: input, unit: usd, tags: [[AllocatedShareBasedCompensationExpense, ShareBasedCompensation]]}
+# hidden IS helpers
+- {id: rep_op_income, label: Operating income (reported), st: IS, kind: input, unit: usd, hidden: true, tags: [[OperatingIncomeLoss]]}
+- {id: rep_ebt, label: Pretax income (reported), st: IS, kind: input, unit: usd, hidden: true, tags: [[IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest, IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments, IncomeLossFromContinuingOperationsBeforeIncomeTaxesDomestic + IncomeLossFromContinuingOperationsBeforeIncomeTaxesForeign, IncomeLossFromContinuingOperationsIncludingPortionAttributableToNoncontrollingInterest + IncomeTaxExpenseBenefit, IncomeLossFromContinuingOperations + IncomeTaxExpenseBenefit, ProfitLoss + IncomeTaxExpenseBenefit, NetIncomeLoss + IncomeTaxExpenseBenefit]]}
+- {id: rep_net_income, label: Net income (reported), st: IS, kind: input, unit: usd, hidden: true, tags: [[NetIncomeLoss, ProfitLoss]]}
+- {id: rep_gross_profit, label: Gross profit (reported), st: IS, kind: input, unit: usd, hidden: true, tags: [[GrossProfit]]}
+- {id: unusual_op, label: Unusual items inside reported operating income, st: IS, kind: input, unit: usd, hidden: true, source: unusual}
+- {id: unusual_total, label: Unusual items total, st: IS, kind: subtotal, unit: usd, hidden: true, formula: "impairment_goodwill + other_unusual"}
+
+# ---------------- Balance sheet ----------------
+- {id: h_assets, label: ASSETS, st: BS, kind: header}
+- {id: cash, label: Cash And Equivalents, st: BS, kind: input, unit: usd, tags: [[CashAndCashEquivalentsAtCarryingValue, CashCashEquivalentsAndShortTermInvestments]]}
+- {id: st_investments, label: Short Term Investments, st: BS, kind: input, unit: usd, tags: [[ShortTermInvestments, MarketableSecuritiesCurrent, AvailableForSaleSecuritiesDebtSecuritiesCurrent, AvailableForSaleSecuritiesCurrent, DebtSecuritiesCurrent]]}
+- {id: total_cash_sti, label: Total Cash & ST Investments, st: BS, kind: subtotal, unit: usd, bold: true, formula: "cash + st_investments"}
+- {id: accounts_receivable, label: Accounts Receivable, st: BS, kind: input, unit: usd, tags: [[AccountsReceivableNetCurrent, ReceivablesNetCurrent]]}
+- {id: other_receivables, label: Other Receivables, st: BS, kind: input, unit: usd, tags: [[NontradeReceivablesCurrent, OtherReceivablesNetCurrent, OtherReceivables]]}
+- {id: total_receivables, label: Total Receivables, st: BS, kind: subtotal, unit: usd, bold: true, formula: "accounts_receivable + other_receivables"}
+- {id: inventory, label: Inventory, st: BS, kind: input, unit: usd, tags: [[InventoryNet]]}
+- {id: other_current_assets, label: Other Current Assets, st: BS, kind: plug, unit: usd, formula: "rep_current_assets - total_cash_sti - total_receivables - inventory", require: [rep_current_assets]}
+- {id: total_current_assets, label: Total Current Assets, st: BS, kind: subtotal, unit: usd, bold: true, formula: "total_cash_sti + total_receivables + inventory + other_current_assets"}
+- {id: gross_ppe, label: Gross Property Plant & Equipment, st: BS, kind: input, unit: usd, memo: true, tags: [[PropertyPlantAndEquipmentGross]]}
+- {id: acc_dep, label: Accumulated Depreciation, st: BS, kind: input, unit: usd, memo: true, tags: [[-AccumulatedDepreciationDepletionAndAmortizationPropertyPlantAndEquipment]]}
+- {id: net_ppe, label: Net Property Plant & Equipment, st: BS, kind: input, unit: usd, bold: true, tags: [[PropertyPlantAndEquipmentNet]]}
+- {id: lt_investments, label: Long-term Investments, st: BS, kind: input, unit: usd, tags: [[LongTermInvestments, MarketableSecuritiesNoncurrent, AvailableForSaleSecuritiesDebtSecuritiesNoncurrent, AvailableForSaleSecuritiesNoncurrent]]}
+- {id: goodwill, label: Goodwill, st: BS, kind: input, unit: usd, tags: [[Goodwill]]}
+- {id: other_intangibles, label: Other Intangibles, st: BS, kind: input, unit: usd, tags: [[IntangibleAssetsNetExcludingGoodwill, FiniteLivedIntangibleAssetsNet]]}
+- {id: dta_lt, label: Deferred Tax Assets LT, st: BS, kind: input, unit: usd, tags: [[DeferredIncomeTaxAssetsNet, DeferredTaxAssetsNetNoncurrent]]}
+- {id: other_lt_assets, label: Other Long-Term Assets, st: BS, kind: plug, unit: usd, formula: "rep_assets - total_current_assets - net_ppe - lt_investments - goodwill - other_intangibles - dta_lt", require: [rep_assets]}
+- {id: total_assets, label: Total Assets, st: BS, kind: subtotal, unit: usd, bold: true, formula: "total_current_assets + net_ppe + lt_investments + goodwill + other_intangibles + dta_lt + other_lt_assets"}
+- {id: h_liab, label: LIABILITIES, st: BS, kind: header}
+- {id: accounts_payable, label: Accounts Payable, st: BS, kind: input, unit: usd, tags: [[AccountsPayableCurrent]]}
+- {id: accrued_exp, label: Accrued Exp., st: BS, kind: input, unit: usd, tags: [[AccruedLiabilitiesCurrent, EmployeeRelatedLiabilitiesCurrent]]}
+- {id: st_borrowings, label: Short-term Borrowings, st: BS, kind: input, unit: usd, tags: [[CommercialPaper, ShortTermBorrowings, OtherShortTermBorrowings]]}
+- {id: curr_ltd, label: Curr. Port. of LT Debt, st: BS, kind: input, unit: usd, tags: [[LongTermDebtCurrent, DebtCurrent]]}
+- {id: curr_leases, label: Curr. Port. of Leases, st: BS, kind: input, unit: usd, tags: [[OperatingLeaseLiabilityCurrent], [FinanceLeaseLiabilityCurrent]]}
+- {id: curr_tax_payable, label: Curr. Income Taxes Payable, st: BS, kind: input, unit: usd, tags: [[AccruedIncomeTaxesCurrent, TaxesPayableCurrent]]}
+- {id: unearned_rev_cur, label: Unearned Revenue Current, st: BS, kind: input, unit: usd, tags: [[ContractWithCustomerLiabilityCurrent, DeferredRevenueCurrent]]}
+- {id: other_current_liab, label: Other Current Liabilities, st: BS, kind: plug, unit: usd, formula: "rep_current_liab - accounts_payable - accrued_exp - st_borrowings - curr_ltd - curr_leases - curr_tax_payable - unearned_rev_cur", require: [rep_current_liab]}
+- {id: total_current_liab, label: Total Current Liabilities, st: BS, kind: subtotal, unit: usd, bold: true, formula: "accounts_payable + accrued_exp + st_borrowings + curr_ltd + curr_leases + curr_tax_payable + unearned_rev_cur + other_current_liab"}
+- {id: lt_debt, label: Long-Term Debt, st: BS, kind: input, unit: usd, tags: [[LongTermDebtNoncurrent, LongTermNotesPayable, LongTermDebtAndCapitalLeaseObligations]]}
+- {id: lt_leases, label: Long-Term Leases, st: BS, kind: input, unit: usd, tags: [[OperatingLeaseLiabilityNoncurrent], [FinanceLeaseLiabilityNoncurrent]]}
+- {id: unearned_rev_lt, label: Unearned Revenue Non-Current, st: BS, kind: input, unit: usd, tags: [[ContractWithCustomerLiabilityNoncurrent, DeferredRevenueNoncurrent]]}
+- {id: lt_tax_payable, label: Income Taxes Payable LT, st: BS, kind: input, unit: usd, tags: [[AccruedIncomeTaxesNoncurrent]]}
+- {id: dtl_lt, label: Deferred Tax Liability Non-Current, st: BS, kind: input, unit: usd, tags: [[DeferredIncomeTaxLiabilitiesNet, DeferredTaxLiabilitiesNoncurrent]]}
+- {id: other_noncurrent_liab, label: Other Non-Current Liabilities, st: BS, kind: plug, unit: usd, formula: "rep_liabilities + temp_equity - total_current_liab - lt_debt - lt_leases - unearned_rev_lt - lt_tax_payable - dtl_lt", require: [rep_liabilities]}
+- {id: total_liab, label: Total Liabilities, st: BS, kind: subtotal, unit: usd, bold: true, formula: "total_current_liab + lt_debt + lt_leases + unearned_rev_lt + lt_tax_payable + dtl_lt + other_noncurrent_liab"}
+- {id: common_stock, label: Common Stock, st: BS, kind: input, unit: usd, tags: [[CommonStocksIncludingAdditionalPaidInCapital, CommonStockValue]]}
+- {id: apic, label: Additional Paid In Capital, st: BS, kind: input, unit: usd, skip_if_used: {common_stock: CommonStocksIncludingAdditionalPaidInCapital}, tags: [[AdditionalPaidInCapitalCommonStock, AdditionalPaidInCapital]]}
+- {id: retained_earnings, label: Retained Earnings, st: BS, kind: input, unit: usd, tags: [[RetainedEarningsAccumulatedDeficit]]}
+- {id: treasury_stock, label: Treasury Stock, st: BS, kind: input, unit: usd, tags: [[-TreasuryStockValue, -TreasuryStockCommonValue]]}
+- {id: aoci_other, label: Comprehensive Inc. and Other, st: BS, kind: plug, unit: usd, formula: "rep_equity - common_stock - apic - retained_earnings - treasury_stock", require: [rep_equity]}
+- {id: total_common_equity, label: Total Common Equity, st: BS, kind: subtotal, unit: usd, bold: true, formula: "common_stock + apic + retained_earnings + treasury_stock + aoci_other"}
+- {id: minority_bs, label: Minority Interest, st: BS, kind: input, unit: usd, tags: [[MinorityInterest]]}
+- {id: total_equity, label: Total Equity, st: BS, kind: subtotal, unit: usd, bold: true, formula: "total_common_equity + minority_bs"}
+- {id: total_le, label: Total Liabilities And Equity, st: BS, kind: subtotal, unit: usd, bold: true, formula: "total_liab + total_equity"}
+- {id: h_bs_supp, label: Supplemental Items, st: BS, kind: header}
+- {id: shares_out_filing, label: Total Shares Out. on Filing Date, st: BS, kind: input, unit: shares, source: cover, tags: [[dei:EntityCommonStockSharesOutstanding]]}
+# hidden BS helpers
+- {id: rep_current_assets, label: Current assets (reported), st: BS, kind: input, unit: usd, hidden: true, tags: [[AssetsCurrent]]}
+- {id: rep_assets, label: Total assets (reported), st: BS, kind: input, unit: usd, hidden: true, tags: [[Assets]]}
+- {id: rep_current_liab, label: Current liabilities (reported), st: BS, kind: input, unit: usd, hidden: true, tags: [[LiabilitiesCurrent]]}
+- {id: rep_liabilities, label: Total liabilities (reported), st: BS, kind: input, unit: usd, hidden: true, tags: [[Liabilities, "LiabilitiesAndStockholdersEquity - StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest - TemporaryEquityCarryingAmountIncludingPortionAttributableToNoncontrollingInterests", "LiabilitiesAndStockholdersEquity - StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest - RedeemableNoncontrollingInterestEquityCarryingAmount", "LiabilitiesAndStockholdersEquity - StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", "LiabilitiesAndStockholdersEquity - StockholdersEquity"]]}
+- {id: rep_equity, label: Shareholders' equity (reported), st: BS, kind: input, unit: usd, hidden: true, tags: [[StockholdersEquity, "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest - MinorityInterest", StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest]]}
+- {id: temp_equity, label: Temporary (mezzanine) equity, st: BS, kind: input, unit: usd, hidden: true, note: "Shown inside Other Non-Current Liabilities", tags: [[TemporaryEquityCarryingAmountAttributableToParent, TemporaryEquityCarryingAmountIncludingPortionAttributableToNoncontrollingInterests, TemporaryEquityValueExcludingAdditionalPaidInCapital, RedeemableNoncontrollingInterestEquityCarryingAmount]]}
+- {id: rep_le, label: Total liabilities & equity (reported), st: BS, kind: input, unit: usd, hidden: true, tags: [[LiabilitiesAndStockholdersEquity]]}
+
+# ---------------- Cash flow ----------------
+- {id: cf_net_income, label: Net Income, st: CF, kind: calc, unit: usd, bold: true, formula: "ni_to_company"}
+- {id: dep_amort, label: Depreciation & Amort., st: CF, kind: plug, unit: usd, formula: "rep_da_total - amort_intang", require: [rep_da_total]}
+- {id: amort_intang, label: Amort. of Goodwill and Intangibles, st: CF, kind: input, unit: usd, tags: [[AmortizationOfIntangibleAssets]]}
+- {id: da_total, label: Depreciation & Amort. Total, st: CF, kind: subtotal, unit: usd, bold: true, formula: "dep_amort + amort_intang"}
+- {id: sbc, label: Stock-Based Compensation, st: CF, kind: input, unit: usd, tags: [[ShareBasedCompensation, AllocatedShareBasedCompensationExpense]]}
+- {id: other_op_act, label: Other Operating Activities, st: CF, kind: input, unit: usd, tags: [[DeferredIncomeTaxExpenseBenefit, DeferredIncomeTaxesAndTaxCredits], [-OtherNoncashIncomeExpense, OtherNoncashExpense]]}
+- {id: chg_ar, label: Change in Acc. Receivable, st: CF, kind: input, unit: usd, tags: [[-IncreaseDecreaseInAccountsReceivable, -IncreaseDecreaseInAccountsAndNotesReceivable, -IncreaseDecreaseInReceivables]]}
+- {id: chg_inv, label: Change In Inventories, st: CF, kind: input, unit: usd, tags: [[-IncreaseDecreaseInInventories]]}
+- {id: chg_ap, label: Change in Acc. Payable, st: CF, kind: input, unit: usd, tags: [[IncreaseDecreaseInAccountsPayable, IncreaseDecreaseInAccountsPayableTrade]]}
+- {id: chg_other_nwc, label: Change in Other Net Operating Assets, st: CF, kind: plug, unit: usd, formula: "rep_cfo - cf_net_income - da_total - sbc - other_op_act - chg_ar - chg_inv - chg_ap", require: [rep_cfo]}
+- {id: cfo, label: Cash from Ops., st: CF, kind: subtotal, unit: usd, bold: true, formula: "cf_net_income + da_total + sbc + other_op_act + chg_ar + chg_inv + chg_ap + chg_other_nwc"}
+- {id: capex, label: Capital Expenditure, st: CF, kind: input, unit: usd, tags: [[-PaymentsToAcquirePropertyPlantAndEquipment, -PaymentsToAcquireProductiveAssets]]}
+- {id: cash_acq, label: Cash Acquisitions, st: CF, kind: input, unit: usd, tags: [[-PaymentsToAcquireBusinessesNetOfCashAcquired, -PaymentsToAcquireBusinessesAndInterestInAffiliates, -PaymentsToAcquireBusinessesGross]]}
+- {id: divestitures, label: Divestitures, st: CF, kind: input, unit: usd, tags: [[ProceedsFromDivestitureOfBusinessesNetOfCashDivested, ProceedsFromDivestitureOfBusinesses]]}
+- {id: invest_securities, label: Invest. in Marketable & Equity Securt., st: CF, kind: input, unit: usd, tags: [[-PaymentsToAcquireAvailableForSaleSecuritiesDebt, -PaymentsToAcquireAvailableForSaleSecurities, -PaymentsToAcquireInvestments, -PaymentsToAcquireMarketableSecurities], [ProceedsFromMaturitiesPrepaymentsAndCallsOfAvailableForSaleSecurities], [ProceedsFromSaleOfAvailableForSaleSecuritiesDebt, ProceedsFromSaleOfAvailableForSaleSecurities, ProceedsFromSaleMaturityAndCollectionsOfInvestments, ProceedsFromSaleAndMaturityOfMarketableSecurities]]}
+- {id: loans_net, label: Net (Inc.) Dec. in Loans Originated/Sold, st: CF, kind: input, unit: usd, tags: []}
+- {id: other_investing, label: Other Investing Activities, st: CF, kind: plug, unit: usd, formula: "rep_cfi - capex - cash_acq - divestitures - invest_securities - loans_net", require: [rep_cfi]}
+- {id: cfi, label: Cash from Investing, st: CF, kind: subtotal, unit: usd, bold: true, formula: "capex + cash_acq + divestitures + invest_securities + loans_net + other_investing"}
+- {id: st_debt_issued, label: Short Term Debt Issued, st: CF, kind: plug, unit: usd, formula: "max0(st_debt_net)"}
+- {id: lt_debt_issued, label: Long-Term Debt Issued, st: CF, kind: input, unit: usd, tags: [[ProceedsFromIssuanceOfLongTermDebt, ProceedsFromIssuanceOfSeniorLongTermDebt, ProceedsFromDebtNetOfIssuanceCosts, ProceedsFromIssuanceOfDebt, ProceedsFromDebtMaturingInMoreThanThreeMonths]]}
+- {id: total_debt_issued, label: Total Debt Issued, st: CF, kind: subtotal, unit: usd, bold: true, formula: "st_debt_issued + lt_debt_issued"}
+- {id: st_debt_repaid, label: Short Term Debt Repaid, st: CF, kind: plug, unit: usd, formula: "min0(st_debt_net)"}
+- {id: lt_debt_repaid, label: Long-Term Debt Repaid, st: CF, kind: input, unit: usd, tags: [[-RepaymentsOfLongTermDebt, -RepaymentsOfDebt, -RepaymentsOfSeniorDebt, -RepaymentsOfLongTermDebtAndCapitalSecurities, -RepaymentsOfDebtMaturingInMoreThanThreeMonths]]}
+- {id: total_debt_repaid, label: Total Debt Repaid, st: CF, kind: subtotal, unit: usd, bold: true, formula: "st_debt_repaid + lt_debt_repaid"}
+- {id: issuance_common, label: Issuance of Common Stock, st: CF, kind: input, unit: usd, tags: [[ProceedsFromIssuanceOfCommonStock, ProceedsFromStockPlans, ProceedsFromIssuanceOfSharesUnderIncentiveAndShareBasedCompensationPlans, ProceedsFromStockOptionsExercised]]}
+- {id: buyback, label: Repurchase of Common Stock, st: CF, kind: input, unit: usd, tags: [[-PaymentsForRepurchaseOfCommonStock]]}
+- {id: common_div, label: Common Dividends Paid, st: CF, kind: input, unit: usd, tags: [[-PaymentsOfDividendsCommonStock, -PaymentsOfDividends]]}
+- {id: total_div, label: Total Dividends Paid, st: CF, kind: subtotal, unit: usd, bold: true, formula: "common_div"}
+- {id: special_div, label: Special Dividend Paid, st: CF, kind: input, unit: usd, tags: []}
+- {id: other_financing, label: Other Financing Activities, st: CF, kind: plug, unit: usd, formula: "rep_cff - total_debt_issued - total_debt_repaid - issuance_common - buyback - total_div - special_div", require: [rep_cff]}
+- {id: cff, label: Cash from Financing, st: CF, kind: subtotal, unit: usd, bold: true, formula: "total_debt_issued + total_debt_repaid + issuance_common + buyback + total_div + special_div + other_financing"}
+- {id: fx_adj, label: Foreign Exchange Rate Adj., st: CF, kind: input, unit: usd, tags: [[EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents, EffectOfExchangeRateOnCashAndCashEquivalents, EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsIncludingDisposalGroupAndDiscontinuedOperations]]}
+- {id: net_change_cash, label: Net Change in Cash, st: CF, kind: subtotal, unit: usd, bold: true, formula: "cfo + cfi + cff + fx_adj"}
+# hidden CF helpers
+- {id: rep_da_total, label: D&A (reported), st: CF, kind: input, unit: usd, hidden: true, tags: [[DepreciationDepletionAndAmortization, DepreciationAmortizationAndAccretionNet, DepreciationAndAmortization, DepreciationAmortizationAndOther, "Depreciation + AmortizationOfIntangibleAssets", Depreciation]]}
+- {id: st_debt_net, label: Short-term debt net (reported), st: CF, kind: input, unit: usd, hidden: true, tags: [[ProceedsFromRepaymentsOfCommercialPaper, ProceedsFromRepaymentsOfShortTermDebt, ProceedsFromRepaymentsOfShortTermDebtMaturingInThreeMonthsOrLess, ProceedsFromShortTermDebt]]}
+- {id: rep_cfo, label: Cash from operations (reported), st: CF, kind: input, unit: usd, hidden: true, tags: [[NetCashProvidedByUsedInOperatingActivities, NetCashProvidedByUsedInOperatingActivitiesContinuingOperations]]}
+- {id: rep_cfi, label: Cash from investing (reported), st: CF, kind: input, unit: usd, hidden: true, tags: [[NetCashProvidedByUsedInInvestingActivities, NetCashProvidedByUsedInInvestingActivitiesContinuingOperations]]}
+- {id: rep_cff, label: Cash from financing (reported), st: CF, kind: input, unit: usd, hidden: true, tags: [[NetCashProvidedByUsedInFinancingActivities, NetCashProvidedByUsedInFinancingActivitiesContinuingOperations]]}
+- {id: rep_net_change, label: Net change in cash (reported), st: CF, kind: input, unit: usd, hidden: true, tags: [[CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseIncludingExchangeRateEffect, CashAndCashEquivalentsPeriodIncreaseDecrease, "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseExcludingExchangeRateEffect + EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents", CashAndCashEquivalentsPeriodIncreaseDecreaseExcludingExchangeRateEffect]]}
+
+# Checks: [line, reported line, tolerance in $M or per-share units]
+checks:
+  - {name: Net income ties to reported, a: net_income, b: rep_net_income, tol: 2}
+  - {name: Gross profit ties to reported, a: gross_profit, b: rep_gross_profit, tol: 2}
+  - {name: Diluted EPS ties to NI / diluted shares, a: eps_diluted, b: "div(ni_common_incl, shares_diluted)", b_alt: ["div(net_income, shares_diluted)", "div(ni_common_incl, shares_basic)"], tol: 0.03}
+  - {name: Assets = Liabilities + Equity, a: total_assets, b: total_le, tol: 2}
+  - {name: Total L&E ties to reported, a: total_le, b: rep_le, tol: 2}
+  - {name: Balance sheet reported, a: rep_assets, b: rep_le, tol: 2}
+  - {name: Net change in cash ties to reported, a: net_change_cash, b: rep_net_change, tol: 2}
+  # plugs that should not be negative (a negative plug usually means a tag is double-mapped)
+  - {name: Other current assets >= 0, nonneg: other_current_assets}
+  - {name: Other LT assets >= 0, nonneg: other_lt_assets}
+  - {name: Other current liabilities >= 0, nonneg: other_current_liab}
+  - {name: Other non-current liabilities >= 0, nonneg: other_noncurrent_liab}

@@ -1,0 +1,9 @@
+# JNJ-specific mapping. See NVDA.yaml for the format.
+# J&J does not report operating income; it is calculated here as gross profit less SG&A and R&D.
+
+lines:
+  rnd:
+    tags: [[ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost, ResearchAndDevelopmentExpense]]
+    note: "R&D excluding in-process R&D (IPR&D is treated as an unusual item)."
+
+add_lines: []

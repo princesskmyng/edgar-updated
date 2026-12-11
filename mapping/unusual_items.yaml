@@ -1,0 +1,55 @@
+# Unusual items, pulled out of operating / non-operating income (CapIQ-style).
+# Each entry: line (impairment_goodwill | other_unusual), and either
+#   term: XBRL expression, signed as its effect on pretax income (charges negative)
+#   manual: [{period: FY2023Q2, value: -1200, source: ..}]  ($M; annual = sum of its quarters)
+# location: operating (sat inside reported operating income) | nonoperating
+# from_fy / to_fy: limit the fiscal years the entry applies to.
+# Policy: discrete charges only (impairments, restructuring, legal fines, deal termination).
+# Gains/losses on investments stay in Other Non-Operating.
+
+AAPL: []
+
+NVDA:
+  - {line: other_unusual, term: "-RestructuringCharges", location: operating, from_fy: 2015, to_fy: 2018, note: "Restructuring (Icera modem wind-down)"}
+  - {line: other_unusual, location: operating, note: "Arm acquisition termination cost", manual: [{period: FY2023Q1, value: -1353, source: "NVDA 10-Q for quarter ended May 1, 2022 (nvda:AcquisitionTerminationCost, tagged on a segment axis)"}]}
+
+MSFT:
+  - {line: impairment_goodwill, term: "-GoodwillImpairmentLoss", location: operating, to_fy: 2013, note: "Goodwill impairment (FY2012: Online Services / aQuantive)"}
+  - {line: other_unusual, term: "-msft:ImpairmentIntegrationAndRestructuringExpenses", location: operating, from_fy: 2014, to_fy: 2017, note: "Impairment, integration and restructuring (face line). FY2015 includes the Phone Hardware goodwill impairment."}
+  - {line: other_unusual, location: operating, note: "European Commission fine (browser choice)", manual: [{period: FY2013Q3, value: -733, source: "MSFT 10-Q for quarter ended Mar 31, 2013"}]}
+  - {line: other_unusual, location: operating, note: "Severance, hardware portfolio changes, lease consolidation", manual: [{period: FY2023Q2, value: -1200, source: "MSFT 10-Q for quarter ended Dec 31, 2022"}]}
+
+AMZN: []
+
+GOOGL:
+  - {line: other_unusual, term: "-LossContingencyLossInPeriod", location: operating, from_fy: 2017, to_fy: 2019, note: "European Commission fines"}
+  - {line: other_unusual, term: "-RestructuringCharges", location: operating, from_fy: 2023, to_fy: 2023, note: "Severance and office space reductions"}
+
+META:
+  - {line: other_unusual, term: "-ImpairmentOfLongLivedAssetsHeldForUse", location: operating, from_fy: 2022, to_fy: 2024, note: "Facilities consolidation impairments (restructuring)"}
+  - {line: other_unusual, location: operating, note: "Accrued legal expense, FTC settlement", manual: [{period: FY2019Q1, value: -3000, source: "META 10-Q for quarter ended Mar 31, 2019"}, {period: FY2019Q2, value: -2000, source: "META 10-Q for quarter ended Jun 30, 2019"}]}
+
+WMT:
+  - {line: other_unusual, term: "-RestructuringCharges", location: operating, note: "Restructuring (FY2010; FY2018 Sam's Club closures)"}
+  - {line: other_unusual, term: "GainLossOnSaleOfBusiness", location: nonoperating, from_fy: 2019, to_fy: 2022, note: "Losses on sale of businesses (Walmart Brazil, Asda, Seiyu)"}
+  - {line: other_unusual, location: operating, note: "Opioid-related legal charges", manual: [{period: FY2023Q3, value: -3300, source: "WMT 10-Q for quarter ended Oct 31, 2022"}]}
+
+JNJ:
+  # J&J does not report operating income, so these sit in pretax income either way.
+  - {line: other_unusual, term: "-RestructuringCharges", location: nonoperating, note: "Restructuring"}
+  - {line: other_unusual, term: "-ResearchAndDevelopmentInProcess", location: nonoperating, note: "In-process R&D charges"}
+  - {line: other_unusual, term: "-LitigationSettlementExpense", location: nonoperating, from_fy: 2011, to_fy: 2015, note: "Litigation expense"}
+  - {line: other_unusual, location: nonoperating, note: "Talc litigation charge", manual: [{period: FY2023Q1, value: -6900, source: "JNJ 10-Q for quarter ended Apr 2, 2023"}]}
+
+XOM:
+  - {line: impairment_goodwill, term: "-GoodwillImpairmentLoss", location: nonoperating, note: "Goodwill impairment"}
+  - {line: other_unusual, term: "-AssetImpairmentCharges", location: nonoperating, to_fy: 2020, note: "Asset impairments"}
+  - {line: other_unusual, term: "-ImpairmentOfLongLivedAssetsHeldForUse", location: nonoperating, from_fy: 2021, note: "Asset impairments"}
+
+PG:
+  - {line: impairment_goodwill, term: "-GoodwillImpairmentLoss", location: operating, from_fy: 2012, to_fy: 2013, note: "Goodwill impairment (Appliances, Salon Professional)"}
+  - {line: impairment_goodwill, term: "-GoodwillImpairmentLoss", location: operating, from_fy: 2019, to_fy: 2019, note: "Gillette Shave Care goodwill impairment"}
+  - {line: other_unusual, term: "-AssetImpairmentCharges + GoodwillImpairmentLoss", location: operating, from_fy: 2019, to_fy: 2019, note: "Gillette indefinite-lived intangible impairment"}
+  - {line: other_unusual, term: "-ImpairmentOfIntangibleAssetsIndefinitelivedExcludingGoodwill", location: operating, from_fy: 2024, to_fy: 2024, note: "Gillette intangible impairment"}
+
+NVEC: []

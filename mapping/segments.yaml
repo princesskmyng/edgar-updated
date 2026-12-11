@@ -1,0 +1,78 @@
+# Segment data: which XBRL axes to show and which tags make each metric (ranked, first with a value wins).
+# Segment names come from each filing's own labels. Per-company settings under `companies:`:
+# Members with the same name apart from prefix/"Segment"/"And" (fb:X -> meta:X, XMember -> XSegmentMember) are joined
+# automatically, and countries tagged on the segment axis move to Geography. Per-company settings under `companies:`:
+#   merge:   {old_member: new_member}  - join a renamed/reorganized segment's history onto its successor
+#   move:    {member: axis}            - show a member under another view (e.g. products tagged on the segment axis)
+#   exclude: [member, ...]             - drop a member from a view
+#   axes:    replace the default list of views for this company
+#   profit_concepts: extra tags (e.g. a company tag) to try first for segment profit
+
+axes:
+  - {axis: us-gaap:StatementBusinessSegmentsAxis, label: Business Segments, total: true}
+  - {axis: srt:ProductOrServiceAxis, label: Products & Services, total: false}
+  - {axis: srt:StatementGeographicalAxis, label: Geography, total: false}
+
+# Members that are totals of other members (dropped so they are not double counted), matched on the full member name.
+totals: [OperatingSegmentsMember, ReportableSegmentsMember, SegmentsMember, SegmentsTotalMember, TotalSegmentsMember, TotalReportableSegmentsMember]
+
+# Members treated as reconciling items (corporate, eliminations), matched on the member name.
+reconciling: [CorporateNonSegment, IntersegmentElimination, SegmentReconcilingItems, ReconcilingItems, Corporate, Elimination, UnallocatedAmount]
+
+metrics:
+  - {id: revenue, label: Revenue, consolidated: total_revenue,
+     concepts: [RevenueFromContractWithCustomerExcludingAssessedTax, Revenues, SalesRevenueNet, RevenueFromContractWithCustomerIncludingAssessedTax, SalesRevenueGoodsNet, SalesRevenueServicesNet, RevenuesNetOfInterestExpense]}
+  - {id: profit, label: Segment Profit, consolidated: rep_op_income,
+     concepts: [OperatingIncomeLoss, SegmentReportingInformationOperatingIncomeLoss, IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest, IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments, NetIncomeLoss, ProfitLoss]}
+  - {id: assets, label: Assets, consolidated: total_assets, instant: true,
+     concepts: [Assets, SegmentReportingInformationAssets, SegmentReportingSegmentAssets]}
+  - {id: da, label: Depreciation & Amortization, consolidated: da_total,
+     concepts: [DepreciationDepletionAndAmortization, DepreciationAndAmortization, DepreciationAmortizationAndAccretionNet, Depreciation, SegmentReportingInformationDepreciationAndAmortizationExpense, SegmentReportingInformationDepreciationDepletionAndAmortizationExpense]}
+  - {id: capex, label: Capital Expenditure, consolidated: null,
+     concepts: [PaymentsToAcquirePropertyPlantAndEquipment, SegmentExpenditureAdditionToLongLivedAssets, PaymentsToAcquireProductiveAssets, SegmentReportingInformationExpendituresForAdditionsToLongLivedAssets]}
+
+companies:
+  AAPL:
+    # FY2009-FY2012 filings tagged product lines on the segment axis
+    move:
+      aapl:AppleIphoneMember: srt:ProductOrServiceAxis
+      aapl:IphoneRelatedProductsAndServicesMember: srt:ProductOrServiceAxis
+      aapl:AppleIpadMember: srt:ProductOrServiceAxis
+      aapl:IpadRelatedProductsAndServicesMember: srt:ProductOrServiceAxis
+      aapl:AppleMacMember: srt:ProductOrServiceAxis
+      aapl:TotalMacsMember: srt:ProductOrServiceAxis
+      aapl:ItunesSoftwareAndServiceMember: srt:ProductOrServiceAxis
+      aapl:IpodMember: srt:ProductOrServiceAxis
+      aapl:AccessoriesMember: srt:ProductOrServiceAxis
+      aapl:OtherMusicRelatedProductsAndServicesMember: srt:ProductOrServiceAxis
+      aapl:SoftwareServiceAndOtherNetSalesMember: srt:ProductOrServiceAxis
+      aapl:PeripheralsAndOtherHardwareMember: srt:ProductOrServiceAxis
+      country:JP: us-gaap:StatementBusinessSegmentsAxis   # Japan was a reporting segment; keep it there
+    exclude: [aapl:DesktopsMember, aapl:PortablesMember]   # sub-lines of Mac
+    merge:
+      aapl:AppleIphoneMember: aapl:IPhoneMember
+      aapl:IphoneRelatedProductsAndServicesMember: aapl:IPhoneMember
+      aapl:AppleIpadMember: aapl:IPadMember
+      aapl:IpadRelatedProductsAndServicesMember: aapl:IPadMember
+      aapl:AppleMacMember: aapl:MacMember
+      aapl:TotalMacsMember: aapl:MacMember
+      us-gaap:AmericasMember: aapl:AmericasSegmentMember
+      us-gaap:EuropeMember: aapl:EuropeSegmentMember
+      country:JP: aapl:JapanSegmentMember
+  NVDA:
+    move:
+      nvda:OtherAsiaPacificMember: srt:StatementGeographicalAxis
+      nvda:OtherAmericasMember: srt:StatementGeographicalAxis
+      nvda:EuropeMember: srt:StatementGeographicalAxis
+      us-gaap:EuropeMember: srt:StatementGeographicalAxis
+  WMT:
+    merge: {wmt:SamsClubMember: wmt:SamsClubUSMember}
+  JNJ:
+    merge:
+      jnj:PharmaceuticalMember: jnj:InnovativeMedicineMember
+      jnj:MedicalDevicesAndDiagnosticsMember: jnj:MedTechMember
+      jnj:MedicalDevicesMember: jnj:MedTechMember
+  PG:
+    merge:
+      pg:FabricCareAndHomeCareSegmentMember: pg:FabricHomeCareSegmentMember
+      pg:BeautyHairandPersonalCareSegmentMember: pg:BeautySegmentMember

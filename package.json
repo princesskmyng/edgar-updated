@@ -1,0 +1,12 @@
+{
+  "name": "edgar-financials",
+  "private": true,
+  "scripts": {
+    "setup": "cd app && npm install",
+    "dev": "cd app && npm run dev",
+    "build": "cd app && npm run build",
+    "start": "cd app && npm run start",
+    "data": "python pipeline/build.py",
+    "data:refresh": "python pipeline/build.py --refresh"
+  }
+}

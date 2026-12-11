@@ -1,0 +1,61 @@
+# Companies in the app. start_fy = first fiscal year shown.
+# predecessors: earlier SEC registrants whose filings carry this company's history
+#   (e.g. Google Inc. before Alphabet was formed).
+# splits: date split-adjusted shares began trading, and the ratio.
+start_fy: 2009
+
+companies:
+  AAPL:
+    cik: 320193
+    name: Apple Inc.
+    splits:
+      - {date: 2014-06-09, ratio: 7}
+      - {date: 2020-08-31, ratio: 4}
+  NVDA:
+    cik: 1045810
+    name: NVIDIA Corp.
+    splits:
+      - {date: 2021-07-20, ratio: 4}
+      - {date: 2024-06-10, ratio: 10}
+  MSFT:
+    cik: 789019
+    name: Microsoft Corp.
+    splits: []
+  AMZN:
+    cik: 1018724
+    name: Amazon.com Inc.
+    splits:
+      - {date: 2022-06-06, ratio: 20}
+  GOOGL:
+    cik: 1652044
+    name: Alphabet Inc.
+    predecessors: [1288776]
+    splits:
+      - {date: 2014-04-03, ratio: 2}
+      - {date: 2022-07-18, ratio: 20}
+  META:
+    cik: 1326801
+    name: Meta Platforms Inc.
+    splits: []
+  WMT:
+    cik: 104169
+    name: Walmart Inc.
+    splits:
+      - {date: 2024-02-26, ratio: 3}
+  JNJ:
+    cik: 200406
+    name: Johnson & Johnson
+    splits: []
+  XOM:
+    cik: 2115436
+    name: Exxon Mobil Corp.
+    predecessors: [34088]
+    splits: []
+  PG:
+    cik: 80424
+    name: Procter & Gamble Co.
+    splits: []
+  NVEC:
+    cik: 724910
+    name: NVE Corp.
+    splits: []

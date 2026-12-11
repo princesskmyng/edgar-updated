@@ -1,0 +1,11 @@
+# Verified values. Every build must reproduce these (shown on the Data Checks page).
+# Each correction you send adds one here so later mapping changes can't silently undo it.
+# value is in $M (per-share in $, shares in M, split-adjusted). tol defaults to 1.
+- {ticker: AAPL, period: FY2025, line: total_revenue, value: 416161, note: "10-K FY2025"}
+- {ticker: AAPL, period: FY2025, line: net_income, value: 112010, note: "10-K FY2025"}
+- {ticker: MSFT, period: FY2025, line: total_revenue, value: 281724, note: "10-K FY2025"}
+- {ticker: MSFT, period: FY2025, line: net_income, value: 101832, note: "10-K FY2025"}
+- {ticker: MSFT, period: FY2015, line: op_income, value: 28172, note: "Reported 18,161 + 10,011 impairment, integration and restructuring"}
+- {ticker: NVDA, period: FY2025, line: total_revenue, value: 130497, note: "10-K FY2025"}
+- {ticker: NVDA, period: FY2025, line: net_income, value: 72880, note: "10-K FY2025"}
+- {ticker: NVDA, period: FY2026Q3, line: total_revenue, value: 57006, note: "10-Q Q3 FY2026"}

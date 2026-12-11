@@ -1,0 +1,23 @@
+# AAPL-specific mapping. See NVDA.yaml for the format.
+# Company tags (aapl:...) are pulled from the filings themselves.
+
+lines:
+  curr_tax_payable:
+    # FY2009-FY2015: taxes payable sit inside "Accrued expenses" on the face; the tag is from the note.
+    from_fy: 2009
+    to_fy: 2015
+    tags: []
+  net_ppe:
+    from_fy: 2009
+    to_fy: 2011
+    tags: [[PropertyPlantAndEquipmentNet, aapl:PropertyPlantAndEquipmentAndCapitalizedSoftwareNet]]
+  gross_ppe:
+    from_fy: 2009
+    to_fy: 2011
+    tags: [[PropertyPlantAndEquipmentGross, aapl:PropertyPlantAndEquipmentAndCapitalizedSoftwareGross]]
+  acc_dep:
+    from_fy: 2009
+    to_fy: 2011
+    tags: [[-AccumulatedDepreciationDepletionAndAmortizationPropertyPlantAndEquipment, -aapl:AccumulatedDepreciationDepletionAndAmortizationPropertyPlantAndEquipmentAndCapitalizedSoftware]]
+
+add_lines: []

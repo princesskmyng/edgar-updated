@@ -1,0 +1,24 @@
+# NVDA-specific mapping. Overrides replace the template's line settings.
+# A line override with from_fy/to_fy only applies to those fiscal years.
+# Company tags (nvda:...) are pulled from the filings themselves (companyfacts doesn't carry them).
+# add_lines: extra hidden helper lines for this company's formulas.
+# values: hand-entered cells, last resort, e.g. [{period: FY2019, line: rnd, value: 1234, note: "10-K p.45"}]
+
+lines:
+  accrued_exp:
+    kind: plug
+    formula: "nvda_accrued_and_other - curr_leases - curr_tax_payable - unearned_rev_cur"
+    require: [nvda_accrued_and_other]
+    note: "NVDA reports 'Accrued and other current liabilities' as one line. Leases, taxes payable and deferred revenue are split out from the notes; the rest stays here."
+  capex:
+    # FY2013-FY2022 capex was tagged with a company tag
+    from_fy: 2009
+    to_fy: 2022
+    tags: [[-PaymentsToAcquirePropertyPlantAndEquipment, -nvda:PurchasesOfPropertyAndEquipmentAndIntangibleAssets, -PaymentsToAcquireProductiveAssets]]
+  lt_debt:
+    tags: [[LongTermDebtNoncurrent, ConvertibleDebtNoncurrent, LongTermDebt]]
+  curr_ltd:
+    tags: [[LongTermDebtCurrent, ConvertibleDebtCurrent, DebtCurrent]]
+
+add_lines:
+  - {id: nvda_accrued_and_other, label: Accrued and other current liabilities (reported), st: BS, kind: input, unit: usd, hidden: true, tags: [[AccruedLiabilitiesCurrent]]}

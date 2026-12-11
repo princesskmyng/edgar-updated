@@ -1,0 +1,14 @@
+# MSFT-specific mapping. See NVDA.yaml for the format.
+# Company tags (msft:...) are pulled from the filings themselves.
+
+lines:
+  rep_da_total:
+    tags: [[DepreciationDepletionAndAmortization, msft:DepreciationAmortizationAndOther, DepreciationAmortizationAndAccretionNet]]
+    note: "MSFT reports 'Depreciation, amortization, and other' as one line."
+  cash_acq:
+    tags: [[-PaymentsToAcquireBusinessesNetOfCashAcquired, -msft:AcquisitionsNetOfCashAcquiredAndPurchasesOfIntangibleAndOtherAssets, -msft:AcquisitionsNetofCashAcquiredAndPurchasesOfIntangibleandOtherAssets]]
+    note: "From FY2012 MSFT reports acquisitions together with purchases of intangible and other assets."
+  interest_income:
+    tags: [[InvestmentIncomeInterestAndDividend, InvestmentIncomeNet]]
+
+add_lines: []

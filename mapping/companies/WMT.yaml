@@ -1,0 +1,8 @@
+# WMT-specific mapping. See NVDA.yaml for the format.
+
+lines:
+  other_revenue:
+    tags: [["Revenues - RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues - SalesRevenueNet", "Revenues - SalesRevenueGoodsNet"]]
+    note: "Membership and other income."
+
+add_lines: []

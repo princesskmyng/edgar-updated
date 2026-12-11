@@ -1,0 +1,20 @@
+# AMZN-specific mapping. See NVDA.yaml for the format.
+
+lines:
+  rep_ebt:
+    # AMZN reports equity-method results after tax; add them back so pretax income includes them (CapIQ-style non-operating).
+    tags: [["IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments + IncomeLossFromEquityMethodInvestments", "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest + IncomeLossFromEquityMethodInvestments", IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments, IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest]]
+  accrued_exp:
+    kind: plug
+    formula: "amzn_accrued_and_other - st_borrowings - curr_ltd - curr_leases - curr_tax_payable"
+    require: [amzn_accrued_and_other]
+    note: "AMZN reports 'Accrued expenses and other' as one line; current debt and lease liabilities are split out from the notes."
+
+  unearned_rev_cur:
+    # FY2009-FY2011: deferred revenue sat inside "Accrued expenses and other"
+    from_fy: 2009
+    to_fy: 2011
+    tags: []
+
+add_lines:
+  - {id: amzn_accrued_and_other, label: Accrued expenses and other (reported), st: BS, kind: input, unit: usd, hidden: true, tags: [[AccruedLiabilitiesCurrent]]}
