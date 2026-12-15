@@ -174,6 +174,13 @@ class Facts:
     def has_tag(self, tax, tag):
         return any(k[0] == tax and k[1] == tag for k in self.idx)
 
+    def has_10q(self, tax, tag, unit):
+        for bystart in self.idx.get((tax, tag, unit), {}).values():
+            for lst in bystart.values():
+                if any(str(f.get("form", "")).startswith("10-Q") for f in lst):
+                    return True
+        return False
+
 
 # ---------------------------------------------------------------- calendar
 
@@ -195,6 +202,8 @@ def fiscal_calendar(facts, start_fy):
     for fy in sorted(clean):
         s, e = clean[fy]
         annual.append({"id": f"FY{fy}", "fy": fy, "start": s, "end": e})
+    if not annual:
+        return [], []
     # open (current) fiscal year
     last = annual[-1]
     open_start = (D(last["end"]) + dt.timedelta(days=1)).isoformat()
@@ -272,21 +281,25 @@ def _restated(f, lst):
     return f["accn"] != o["accn"] and abs(f["val"] - o["val"]) > max(1e-6, abs(o["val"]) * 1e-6)
 
 
-def _pick(lst, accn=None):
+def _pick(lst, accn=None, strict=False):
     if accn:
         m = [f for f in lst if f["accn"] == accn]
         if m:
             return m[-1]
+        if strict:
+            return None
     return lst[-1]
 
 
-def _pair(prev_lst, cur_lst, accns=None):
+def _pair(prev_lst, cur_lst, accns=None, strict=False):
     """Pick a prior-YTD fact and a YTD fact from the same vintage (so restatements don't get mixed)."""
     if accns:
         p = [f for f in prev_lst if f["accn"] == accns[0]]
         c = [f for f in cur_lst if f["accn"] == accns[1]]
         if p and c:
             return p[-1], c[-1]
+        if strict:
+            return None
     prev = prev_lst[-1]
     later = [f for f in cur_lst if f["filed"] >= prev["filed"]]
     return prev, (later[0] if later else cur_lst[-1])
@@ -327,59 +340,103 @@ def anchors(F, period, freq):
     return a
 
 
-def tag_value(ctx, tax, tag, period, freq, derive):
+def tag_value(ctx, tax, tag, period, freq, derive, strict=False, group_tags=()):
     """Value of one tag for one period. Returns (value, calc, [facts], restated) or None."""
     unit = UNIT[ctx.unit_key]
     F = ctx.facts
     an = anchors(F, period, freq)
 
     def one(lst, accn):
-        f = _pick(lst, accn)
+        f = _pick(lst, accn, strict)
+        if f is None:
+            return None
         return ctx.fact_value(f, tax), "R", [f], _restated(f, lst)
 
     if derive == "instant":
         lst = F.find(tax, tag, unit, period["end"])
-        return one(lst, an["inst"]) if lst else None
+        return one(lst, an["inst"]) if lst and (not strict or an["inst"]) else None
     if freq == "A":
         lst = F.find(tax, tag, unit, period["end"], 350, 380, period["start"])
-        if not lst:
+        if not lst or (strict and not an["flow"]):
             return None
         k = [f for f in lst if f["form"].startswith("10-K")]  # full-year figures come from 10-Ks when available
         return one(k or lst, an["flow"])
     if derive == "ytd":  # cash flow: 10-Qs report year-to-date, so build quarters from YTD first
-        r = _from_ytd(ctx, tax, tag, unit, period, an, one)
+        r = _from_ytd(ctx, tax, tag, unit, period, an, one, derive=derive, strict=strict, group_tags=group_tags)
         if r:
             return r
     lst = F.find(tax, tag, unit, period["end"], 80, 100)
     if lst:
-        return one(lst, an["flow"])
+        if strict and not an["flow"]:
+            return None
+        r = one(lst, an["flow"])
+        if r:
+            return r
     if derive in ("none", "avg"):
         return None
-    return _from_ytd(ctx, tax, tag, unit, period, an, one)
+    return _from_ytd(ctx, tax, tag, unit, period, an, one, derive=derive, strict=strict, group_tags=group_tags)
 
 
-def _from_ytd(ctx, tax, tag, unit, period, an, one):
+def _from_ytd(ctx, tax, tag, unit, period, an, one, derive="flow", strict=False, group_tags=()):
     F = ctx.facts
     s = period["fy_start"]
     cur = F.find(tax, tag, unit, period["end"], 80, 380, s)
     if not cur:
         return None
     if period["q"] == 1:
+        if strict and not an["flow"]:
+            return None
         return one(cur, an["flow"])
     prev = F.find(tax, tag, unit, period["prev_end"], 80, 290, s) if period["prev_end"] else None
     if not prev:
+        if derive != "ytd":
+            return None
+        # Prefer a direct 3-month fact if available (e.g. when prior quarters reported 3-month instead of YTD).
+        if F.find(tax, tag, unit, period["end"], 80, 100):
+            return None
+        # If prior quarter had a 3-month fact or another tag in this group had a prior YTD fact, don't treat prior YTD as 0.
+        if period["prev_end"] and (
+            F.find(tax, tag, unit, period["prev_end"], 80, 100)
+            or any(
+                F.find(ot_tax, ot_tag, unit, period["prev_end"], 80, 290, s)
+                for ot_tax, ot_tag in group_tags if (ot_tax, ot_tag) != (tax, tag)
+            )
+        ):
+            return None
+        target_accn = an["pair"][1] if an.get("pair") else an["flow"]
+        if strict and not target_accn:
+            return None
+        c = _pick(cur, target_accn, strict)
+        if c is None:
+            return None
+        if period["q"] == 4:
+            if not F.has_10q(tax, tag, unit) or (an.get("pair") and c["accn"] != an["pair"][1]):
+                return None
+        return (ctx.fact_value(c, tax), "D", [c], _restated(c, cur))
+    if strict and not an.get("pair"):
         return None
-    p, c = _pair(prev, cur, an.get("pair"))
+    pair = _pair(prev, cur, an.get("pair"), strict)
+    if not pair:
+        return None
+    p, c = pair
     return (ctx.fact_value(c, tax) - ctx.fact_value(p, tax), "D", [c, p],
             _restated(c, cur) or _restated(p, prev))
 
 
-def term_value(ctx, term, period, freq, derive):
+def term_value(ctx, term, period, freq, derive, strict=False, group_tags=()):
     parts = parse_term(term)
+    if len(parts) > 1 and not strict:
+        r = term_value(ctx, term, period, freq, derive, strict=True, group_tags=group_tags)
+        if r is not None:
+            return r
     total, calc, src, restated = 0.0, "R", [], False
+    cur_accns = set()
     for sign, tax, tag in parts:
-        r = tag_value(ctx, tax, tag, period, freq, derive)
+        r = tag_value(ctx, tax, tag, period, freq, derive, strict=strict, group_tags=group_tags)
         if r is None:
+            return None
+        cur_accns.add(r[2][0]["accn"])
+        if len(parts) > 1 and len(cur_accns) > 1:
             return None
         total += sign * r[0]
         calc = "D" if r[1] == "D" else calc
@@ -450,33 +507,45 @@ def topo(lines):
 # ---------------------------------------------------------------- mapping
 
 def load_mapping(ticker):
-    tpl = yaml.safe_load((MAP / "template.yaml").read_text())
+    tpl = yaml.safe_load((MAP / "template.yaml").read_text(encoding="utf-8"))
     lines = [dict(l) for l in tpl["lines"]]
     checks = tpl.get("checks", [])
     ov_path = MAP / "companies" / f"{ticker}.yaml"
-    overrides = (yaml.safe_load(ov_path.read_text()) or {}) if ov_path.exists() else {}
+    overrides = (yaml.safe_load(ov_path.read_text(encoding="utf-8")) or {}) if ov_path.exists() else {}
     lines += [dict(l) for l in (overrides.get("add_lines") or [])]
     byid = {l["id"]: l for l in lines}
     for lid, ov in (overrides.get("lines") or {}).items():
         if lid not in byid:
             raise KeyError(f"{ticker}.yaml: unknown line {lid}")
         byid[lid].setdefault("period_overrides", [])
-        if "tags" in ov and not ov.get("from_fy") and not ov.get("to_fy"):
-            byid[lid]["tags"] = ov["tags"]
-        elif "tags" in ov:
-            byid[lid]["period_overrides"].append(ov)
-        for k in ("label", "hidden", "formula", "note", "kind", "require", "fallback", "derive"):
-            if k in ov:
-                byid[lid][k] = ov[k]
+        rules = ov if isinstance(ov, list) else (ov.get("rules") or []) if isinstance(ov, dict) and "rules" in ov else [ov]
+        if isinstance(ov, dict) and "rules" in ov:
+            for k in ("label", "hidden", "formula", "note", "kind", "require", "fallback", "derive"):
+                if k in ov:
+                    byid[lid][k] = ov[k]
+        for rule in rules:
+            has_range = rule.get("from_fy") is not None or rule.get("to_fy") is not None
+            if "tags" in rule and not has_range:
+                byid[lid]["tags"] = rule["tags"]
+            elif "tags" in rule:
+                byid[lid]["period_overrides"].append(rule)
+            if not has_range:
+                for k in ("label", "hidden", "formula", "note", "kind", "require", "fallback", "derive"):
+                    if k in rule:
+                        byid[lid][k] = rule[k]
+            elif "note" in rule and "note" not in byid[lid]:
+                byid[lid]["note"] = rule["note"]
     manual = overrides.get("values") or []
-    unusual_all = yaml.safe_load((MAP / "unusual_items.yaml").read_text()) or {}
+    unusual_all = yaml.safe_load((MAP / "unusual_items.yaml").read_text(encoding="utf-8")) or {}
     unusual = unusual_all.get(ticker) or []
     return lines, checks, manual, unusual
 
 
 def groups_for(line, period):
     for ov in line.get("period_overrides", []):
-        if ov.get("from_fy", 0) <= period["fy"] <= ov.get("to_fy", 9999):
+        lo = ov.get("from_fy") if ov.get("from_fy") is not None else 0
+        hi = ov.get("to_fy") if ov.get("to_fy") is not None else 9999
+        if lo <= period["fy"] <= hi:
             return ov["tags"]
     return line.get("tags") or []
 
@@ -493,11 +562,11 @@ def build(ticker, cfg, start_fy, refresh=False, log=print):
         if refresh or not (RAW / f"companyfacts_{c10}.json").exists():
             log(f"{ticker}: downloading CIK {c} from SEC")
             sec.fetch_company(RAW, c)
-        cfs.append(json.loads((RAW / f"companyfacts_{c10}.json").read_text()))
+        cfs.append(json.loads((RAW / f"companyfacts_{c10}.json").read_text(encoding="utf-8")))
     cf = cfs[0]
-    sub = json.loads((RAW / f"submissions_{sec.cik10(cik)}.json").read_text())
+    sub = json.loads((RAW / f"submissions_{sec.cik10(cik)}.json").read_text(encoding="utf-8"))
     lines, checks, manual, unusual = load_mapping(ticker)
-    refs = [r for r in (yaml.safe_load((ROOT / "tests" / "reference_values.yaml").read_text()) or [])
+    refs = [r for r in (yaml.safe_load((ROOT / "tests" / "reference_values.yaml").read_text(encoding="utf-8")) or [])
             if r["ticker"] == ticker] if (ROOT / "tests" / "reference_values.yaml").exists() else []
 
     base_facts = Facts(cfs)
@@ -514,18 +583,22 @@ def build(ticker, cfg, start_fy, refresh=False, log=print):
         for ov in l.get("period_overrides", []):
             for g in ov.get("tags") or []:
                 uses += [(t, ov.get("from_fy"), ov.get("to_fy")) for t in g]
-    for term, lo, hi in uses:
-        for _, tax, _tag in parse_term(term):
-            if tax not in STD_TAX:
-                lo2 = max(lo or start_fy, min(fy_span))
-                hi2 = min(hi or max(fy_span) + 1, max(fy_span) + 1)
-                w = wanted[tax]
-                w[0] = min(w[0] or "9999", fy_span[lo2][0])
-                w[1] = max(w[1] or "0000", fy_span[hi2][1] if hi2 in fy_span else "9999-12-31")
+    if fy_span:
+        lo_fy, hi_fy = min(fy_span), max(fy_span)
+        for term, lo, hi in uses:
+            for _, tax, _tag in parse_term(term):
+                if tax not in STD_TAX:
+                    lo2 = max(lo or start_fy, lo_fy)
+                    hi2 = min(hi or hi_fy + 1, hi_fy + 1)
+                    lo_date = next((fy_span[y][0] for y in sorted(fy_span) if y >= lo2), fy_span[lo_fy][0])
+                    hi_date = fy_span[hi2][1] if hi2 in fy_span else "9999-12-31"
+                    w = wanted[tax]
+                    w[0] = min(w[0] or "9999", lo_date)
+                    w[1] = max(w[1] or "0000", hi_date)
     for tax, (lo, hi) in wanted.items():
         log(f"{ticker}: company tags ({tax}:) from filings {lo} to {hi}")
         for c in ciks:
-            for f in ext.ext_facts(RAW, c, tax, lo, hi, log=log):
+            for f in ext.ext_facts(RAW, c, tax, lo, hi, log=log, refresh=refresh):
                 f["cik"] = int(c)
                 extra.append((tax, f))
     facts = Facts(cfs, extra) if extra else base_facts
@@ -652,7 +725,7 @@ def build(ticker, cfg, start_fy, refresh=False, log=print):
     # segment and industry tables from note-level (dimensional) facts
     start_date = f"{start_fy - 1}-01-01"
     if refresh or os.environ.get("EDGAR_FETCH_DIMS", "1") == "1":
-        dims.fetch(ticker, ciks, start_date, log=log)
+        dims.fetch(ticker, ciks, start_date, log=log, refresh=refresh)
     dfacts, dlabels = dims.load(ciks, start_date)
     periods_all = {"A": annual, "Q": quarterly}
     segments = notes.build_segments(ticker, dfacts, dlabels, periods_all, out_cells, None)
@@ -685,26 +758,60 @@ def build(ticker, cfg, start_fy, refresh=False, log=print):
     return data, facts
 
 
+def _group_tags(g):
+    return [(tax, tag) for term in g for _, tax, tag in parse_term(term)]
+
+
+def _eval_group(ctx, g, l, period, freq, derive, cells, periods, pi, strict=False):
+    g_tags = _group_tags(g)
+    for term in g:
+        if derive == "avg" and freq == "Q":
+            r = term_value(ctx, term, period, freq, "none", strict=strict, group_tags=g_tags)
+            if r is None and period["q"] == 4:
+                r = avg_q4(ctx, term, period, cells, l["id"], periods, pi)
+        else:
+            r = term_value(ctx, term, period, freq, derive, strict=strict, group_tags=g_tags)
+        if r is not None:
+            return r
+    return None
+
+
 def input_cell(ctx, l, period, freq, derive, cells, periods, pi):
     groups = groups_for(l, period)
     if not groups:
         return None
+    if len(groups) == 1:
+        results = [_eval_group(ctx, groups[0], l, period, freq, derive, cells, periods, pi, strict=False)]
+    else:
+        an = anchors(ctx.facts, period, freq)
+        results = [_eval_group(ctx, g, l, period, freq, derive, cells, periods, pi, strict=True) for g in groups]
+        if any(r is not None for r in results):
+            if derive == "ytd" and freq == "Q" and period["q"] > 1 and an.get("pair"):
+                unit = UNIT[ctx.unit_key]
+                cur_accn = an["pair"][1]
+                for gi, (g, r) in enumerate(zip(groups, results)):
+                    if r is not None:
+                        continue
+                    in_anchor = any(
+                        any(f["accn"] == cur_accn for f in (ctx.facts.find(tax, tag, unit, period["end"], 80, 380, period["fy_start"]) or ()))
+                        for tax, tag in _group_tags(g)
+                    )
+                    if in_anchor:
+                        results[gi] = _eval_group(ctx, g, l, period, freq, derive, cells, periods, pi, strict=False)
+        else:
+            results = [_eval_group(ctx, g, l, period, freq, derive, cells, periods, pi, strict=False) for g in groups]
+            cur_filings = [(r[2][0][4], r[2][0][3]) for r in results if r is not None and r[2]]
+            if len({accn for _, accn in cur_filings}) > 1:
+                keep_accn = max(cur_filings)[1]
+                results = [r if (r is not None and r[2] and r[2][0][3] == keep_accn) else None for r in results]
     total, calc, src, restated, any_found = 0.0, "R", [], False, False
-    for g in groups:
-        for term in g:
-            if derive == "avg" and freq == "Q":
-                r = term_value(ctx, term, period, freq, "none")
-                if r is None and period["q"] == 4:
-                    r = avg_q4(ctx, term, period, cells, l["id"], periods, pi)
-            else:
-                r = term_value(ctx, term, period, freq, derive)
-            if r is not None:
-                any_found = True
-                total += r[0]
-                calc = "D" if r[1] == "D" else calc
-                src += r[2]
-                restated = restated or r[3]
-                break
+    for r in results:
+        if r is not None:
+            any_found = True
+            total += r[0]
+            calc = "D" if r[1] == "D" else calc
+            src += r[2]
+            restated = restated or r[3]
     if not any_found:
         return None
     cell = {"v": total, "c": calc, "src": src}
@@ -855,9 +962,9 @@ def main():
     ap.add_argument("tickers", nargs="*")
     ap.add_argument("--refresh", action="store_true", help="re-download from SEC")
     args = ap.parse_args()
-    comp = yaml.safe_load((MAP / "companies.yaml").read_text())
+    comp = yaml.safe_load((MAP / "companies.yaml").read_text(encoding="utf-8"))
     tickers = args.tickers or list(comp["companies"])
-    corrections = yaml.safe_load((MAP / "corrections.yaml").read_text()) or [] if (MAP / "corrections.yaml").exists() else []
+    corrections = yaml.safe_load((MAP / "corrections.yaml").read_text(encoding="utf-8")) or [] if (MAP / "corrections.yaml").exists() else []
     (ROOT / "data" / "out").mkdir(parents=True, exist_ok=True)
     # Build in a temp copy, then move it into place (atomic for the app; also works on synced/network folders).
     final = pathlib.Path(os.environ.get("EDGAR_DB") or ROOT / "data" / "edgar.db")
@@ -869,7 +976,7 @@ def main():
     db.load_corrections(con, corrections)
     for t in tickers:
         data, facts = build(t, comp["companies"][t], comp.get("start_fy", 2009), args.refresh)
-        (ROOT / "data" / "out" / f"{t}.json").write_text(json.dumps(data, separators=(",", ":"), default=str))
+        (ROOT / "data" / "out" / f"{t}.json").write_text(json.dumps(data, separators=(",", ":"), default=str), encoding="utf-8")
         changed = db.write_company(con, data, facts, build_id, ts, corrections)
         con.commit()
         fails = sum(1 for f in data["checks"].values() for p in f for c in p if c["status"] == "fail")

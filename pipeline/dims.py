@@ -7,9 +7,10 @@ Results are cached per filing in data/raw/dims/<accn>.json; member labels come f
 
     python pipeline/dims.py MSFT AAPL --budget 150   # fetch for up to 150 s (resumable), used when time-limited
 """
-import argparse, json, pathlib, re, time
+import argparse, io, json, pathlib, re, time
 import xml.etree.ElementTree as ET
 from collections import defaultdict
+import requests
 import yaml
 
 import sec
@@ -25,8 +26,8 @@ VERSION = 2  # bump to re-parse cached filings
 
 
 def wanted():
-    seg = yaml.safe_load((ROOT / "mapping" / "segments.yaml").read_text())
-    ind = yaml.safe_load((ROOT / "mapping" / "industry.yaml").read_text())
+    seg = yaml.safe_load((ROOT / "mapping" / "segments.yaml").read_text(encoding="utf-8"))
+    ind = yaml.safe_load((ROOT / "mapping" / "industry.yaml").read_text(encoding="utf-8"))
     axes = {a["axis"] for a in seg["axes"]}
     for c in (seg.get("companies") or {}).values():
         axes |= {a["axis"] for a in (c or {}).get("axes", [])}
@@ -55,9 +56,17 @@ def _unit(u):
 
 
 def parse_instance(xml_bytes, axes, concepts, meta):
-    text = xml_bytes.decode("utf-8", "ignore")
-    pref = {u: p for p, u in re.findall(r'xmlns:([\w-]+)="([^"]+)"', text)}
-    root = ET.fromstring(xml_bytes)
+    pref = {}
+    root = None
+    for event, elem in ET.iterparse(io.BytesIO(xml_bytes), events=("start", "start-ns")):
+        if event == "start-ns":
+            p, u = elem
+            if p:
+                pref[u] = p
+        elif root is None:
+            root = elem
+    if root is None:
+        return {"v": VERSION, **meta, "facts": []}
     ctx, units = {}, {}
     for c in root.iter(XBRLI + "context"):
         if c.find(f".//{XBRLDI}typedMember") is not None:
@@ -128,11 +137,7 @@ def parse_labels(xml_bytes):
 
 def _fetch_one(ticker, cik, f, axes, concepts, log):
     base = f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{f['accn'].replace('-', '')}"
-    try:
-        items = json.loads(sec.get(f"{base}/index.json"))["directory"]["item"]
-    except Exception as e:  # noqa: BLE001
-        log(f"  {ticker}: no index for {f['accn']} ({e})")
-        return
+    items = json.loads(sec.get(f"{base}/index.json"))["directory"]["item"]
     name = _instance_name(items)
     meta = {"accn": f["accn"], "filed": f["filed"], "form": f["form"], "cik": int(cik)}
     data = {"v": VERSION, **meta, "facts": []}
@@ -142,13 +147,17 @@ def _fetch_one(ticker, cik, f, axes, concepts, log):
         if lab:
             try:
                 data["labels"] = parse_labels(sec.get(f"{base}/{lab[0]}"))
-            except Exception:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001
+                log(f"  {ticker}: failed to parse labels for {f['accn']} ({lab[0]}): {e}")
                 data["labels"] = {}
     log(f"  {ticker}: {f['form']} {f['report']} -> {len(data['facts'])} facts")
-    (CACHE / f"{f['accn']}.json").write_text(json.dumps(data))
+    (CACHE / f"{f['accn']}.json").write_text(json.dumps(data), encoding="utf-8")
 
 
-def fetch(ticker, ciks, start_date, budget=None, log=print, workers=4):
+_TRANSIENT = (requests.RequestException, TimeoutError, ConnectionError, OSError, RuntimeError)
+
+
+def fetch(ticker, ciks, start_date, budget=None, log=print, workers=4, refresh=False, max_retries=2):
     """Download and parse every 10-K/10-Q instance from start_date (cached). Returns True when complete."""
     from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
     CACHE.mkdir(parents=True, exist_ok=True)
@@ -159,19 +168,37 @@ def fetch(ticker, ciks, start_date, budget=None, log=print, workers=4):
             if f["report"] < start_date:
                 continue
             p = CACHE / f"{f['accn']}.json"
-            if p.exists() and json.loads(p.read_text()).get("v") == VERSION:
-                continue
-            todo.append((cik, f))
+            if not refresh and p.exists():
+                try:
+                    if json.loads(p.read_text(encoding="utf-8")).get("v") == VERSION:
+                        continue
+                except (json.JSONDecodeError, OSError):
+                    pass
+            todo.append((cik, f, 0))
     t0 = time.time()
+    failed = []
     with ThreadPoolExecutor(workers) as ex:
-        running = set()
+        running = {}
         while todo or running:
             while todo and len(running) < workers and not (budget and time.time() - t0 > budget):
-                cik, f = todo.pop(0)
-                running.add(ex.submit(_fetch_one, ticker, cik, f, axes, concepts, log))
+                cik, f, attempt = todo.pop(0)
+                fut = ex.submit(_fetch_one, ticker, cik, f, axes, concepts, log)
+                running[fut] = (cik, f, attempt)
             if not running:
                 break
-            done, running = wait(running, return_when=FIRST_COMPLETED)
+            done, _ = wait(running, return_when=FIRST_COMPLETED)
+            for fut in done:
+                cik, f, attempt = running.pop(fut)
+                try:
+                    fut.result()
+                except Exception as e:  # noqa: BLE001
+                    log(f"  {ticker}: error fetching {f['form']} {f['accn']} ({f['report']}) [attempt {attempt + 1}]: {e}")
+                    if isinstance(e, _TRANSIENT) and attempt < max_retries:
+                        todo.append((cik, f, attempt + 1))
+                    else:
+                        failed.append(f"{f['form']} {f['accn']} ({f['report']}): {e}")
+    if failed:
+        raise RuntimeError(f"{ticker}: failed to fetch {len(failed)} filing(s): {'; '.join(failed)}")
     return not todo
 
 
@@ -185,7 +212,7 @@ def load(ciks, start_date):
             p = CACHE / f"{f['accn']}.json"
             if not p.exists():
                 continue
-            d = json.loads(p.read_text())
+            d = json.loads(p.read_text(encoding="utf-8"))
             for x in d["facts"]:
                 x["accn"], x["filed"], x["form"], x["cik"] = d["accn"], d["filed"], d["form"], d["cik"]
                 facts.append(x)
@@ -218,11 +245,12 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("tickers", nargs="+")
     ap.add_argument("--budget", type=float, default=None)
+    ap.add_argument("--refresh", action="store_true")
     a = ap.parse_args()
-    comp = yaml.safe_load((ROOT / "mapping" / "companies.yaml").read_text())
+    comp = yaml.safe_load((ROOT / "mapping" / "companies.yaml").read_text(encoding="utf-8"))
     for t in a.tickers:
         c = comp["companies"][t]
-        done = fetch(t, [c["cik"]] + list(c.get("predecessors") or []), f"{comp.get('start_fy', 2009) - 1}-01-01", a.budget)
+        done = fetch(t, [c["cik"]] + list(c.get("predecessors") or []), f"{comp.get('start_fy', 2009) - 1}-01-01", a.budget, refresh=a.refresh)
         print(t, "complete" if done else "partial (run again)")
         if not done:
             break

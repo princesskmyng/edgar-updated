@@ -50,12 +50,12 @@ def filings(raw_dir, cik):
     """All 10-K/10-Q filings (incl. amendments) for a company: list of dicts."""
     raw_dir = pathlib.Path(raw_dir)
     c = cik10(cik)
-    main = json.loads((raw_dir / f"submissions_{c}.json").read_text())
+    main = json.loads((raw_dir / f"submissions_{c}.json").read_text(encoding="utf-8"))
     pages = [main["filings"]["recent"]]
     for f in main["filings"].get("files", []):
         p = raw_dir / f["name"]
         if p.exists():
-            pages.append(json.loads(p.read_text()))
+            pages.append(json.loads(p.read_text(encoding="utf-8")))
     out = []
     for r in pages:
         for i, form in enumerate(r["form"]):

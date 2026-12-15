@@ -71,7 +71,9 @@ def _matching_correction(corrections, ticker, period_id, line_id):
 
 def write_company(con, data, facts, build_id, ts, corrections):
     t = data["ticker"]
-    # previous values, for history
+    # previous periods and values, for history
+    old_periods = {(f, p) for f, p in con.execute(
+        "SELECT freq, id FROM periods WHERE ticker = ?", (t,))}
     old = {(f, p, l): v for f, p, l, v in con.execute(
         "SELECT freq, period_id, line_id, v FROM cells WHERE ticker = ?", (t,))}
     for tbl in ("periods", "lines", "cells", "checks", "facts", "filings"):
@@ -99,16 +101,17 @@ def write_company(con, data, facts, build_id, ts, corrections):
         pids = [p["id"] for p in data["periods"][freq]]
         for lid, col in cells.items():
             for i, c in enumerate(col):
+                key = (freq, pids[i], lid)
+                existed = (freq, pids[i]) in old_periods
                 if c is None:
-                    if (freq, pids[i], lid) in old and old[(freq, pids[i], lid)] is not None:
-                        hist.append((build_id, ts, t, freq, pids[i], lid, old[(freq, pids[i], lid)], None,
+                    if existed and old.get(key) is not None:
+                        hist.append((build_id, ts, t, freq, pids[i], lid, old[key], None,
                                      _matching_correction(corrections, t, pids[i], lid)))
                     continue
                 v = c.get("v")
                 rows.append((t, freq, pids[i], lid, v, c.get("t"), c.get("c"), c.get("r"), c.get("sf"),
                              json.dumps(c["src"]) if c.get("src") else None, c.get("note")))
-                key = (freq, pids[i], lid)
-                if old and kinds.get(lid) not in ("meta", "header") and v is not None:
+                if existed and kinds.get(lid) not in ("meta", "header") and v is not None:
                     ov = old.get(key)
                     if ov is None or abs(ov - v) > 0.05:
                         hist.append((build_id, ts, t, freq, pids[i], lid, ov, v, _matching_correction(corrections, t, pids[i], lid)))

@@ -93,7 +93,7 @@ def _norm(member):
 
 
 def build_segments(ticker, facts, labels, periods, cells, consolidated_ids):
-    cfg = yaml.safe_load((dims.ROOT / "mapping" / "segments.yaml").read_text())
+    cfg = yaml.safe_load((dims.ROOT / "mapping" / "segments.yaml").read_text(encoding="utf-8"))
     ccfg = (cfg.get("companies") or {}).get(ticker) or {}
     merge, exclude = dict(ccfg.get("merge") or {}), set(ccfg.get("exclude") or [])
     move = ccfg.get("move") or {}
@@ -156,14 +156,23 @@ def build_segments(ticker, facts, labels, periods, cells, consolidated_ids):
             # Per period, keep only members reported in the latest filing that covers it, so a recast
             # (segment reorganization) replaces the old structure instead of adding to it.
             for freq, plist in periods.items():
-                for i in range(len(plist)):
-                    direct = [res[(t, freq, i)] for t in targets if res[(t, freq, i)] and not res[(t, freq, i)][2]]
-                    if not direct:
+                for i, p in enumerate(plist):
+                    present = [res[(t, freq, i)] for t in targets if res[(t, freq, i)]]
+                    if not present:
                         continue
-                    anchor = max(r[1][0]["filed"] for r in direct)
+                    anchor_filed = max(r[1][0]["filed"] for r in present)
+                    anchor_accns = {r[1][0]["accn"] for r in present if r[1][0]["filed"] == anchor_filed}
                     for t in targets:
                         r = res[(t, freq, i)]
-                        if r and not r[2] and r[1][0]["filed"] < anchor:
+                        if not r or r[1][0]["filed"] >= anchor_filed:
+                            continue
+                        sources_t = [m for m in members_all if merge_ax[m] == t]
+                        in_anchor = any(
+                            any(f["accn"] in anchor_accns for lst in bystart.values() for f in lst)
+                            for c in concepts for m in sources_t
+                            for bystart in ix._ends((c, axis, m), p["end"])
+                        )
+                        if not in_anchor:
                             res[(t, freq, i)] = None
             rows = []
             for tgt in targets:
@@ -179,8 +188,10 @@ def build_segments(ticker, facts, labels, periods, cells, consolidated_ids):
             if not rows:
                 continue
             seg_rows = [r for r in rows if r["kind"] == "member"]
+            recon_rows = [r for r in rows if r["kind"] == "recon"]
             last_a = lambda r: next((v for v in reversed(r["A"]) if v is not None), float("-inf"))
             seg_rows.sort(key=lambda r: (-(r["A"][-1] if r["A"] and r["A"][-1] is not None else float("-inf")), -last_a(r)))
+            recon_rows.sort(key=lambda r: (-(r["A"][-1] if r["A"] and r["A"][-1] is not None else float("-inf")), -last_a(r)))
             out = list(seg_rows)
             cid = met.get("consolidated")
             if ax.get("total") and seg_rows:
@@ -189,6 +200,7 @@ def build_segments(ticker, facts, labels, periods, cells, consolidated_ids):
                     tot[freq] = [None if all(r[freq][i] is None for r in seg_rows) else round(sum(r[freq][i] or 0 for r in seg_rows), 3)
                                  for i in range(len(periods[freq]))]
                 out.append(tot)
+                out.extend(recon_rows)
                 if cid:
                     con = {"key": "_consol", "label": f"Consolidated (as reported)", "kind": "consol"}
                     rec = {"key": "_recon", "label": "Corporate, eliminations & other", "kind": "recon"}
@@ -202,11 +214,13 @@ def build_segments(ticker, facts, labels, periods, cells, consolidated_ids):
                                     checks.append({"period": p["id"], "freq": freq, "view": ax["label"],
                                                    "msg": f"Segment revenue {tot[freq][i]:,.0f} vs consolidated {cv[i]:,.0f}"})
                     out += [rec, con]
-            elif cid and seg_rows:
-                con = {"key": "_consol", "label": "Consolidated (as reported)", "kind": "consol"}
-                for freq in periods:
-                    con[freq] = [(c or {}).get("v") for c in cells[freq].get(cid, [None] * len(periods[freq]))]
-                out.append(con)
+            else:
+                out.extend(recon_rows)
+                if cid and out:
+                    con = {"key": "_consol", "label": "Consolidated (as reported)", "kind": "consol"}
+                    for freq in periods:
+                        con[freq] = [(c or {}).get("v") for c in cells[freq].get(cid, [None] * len(periods[freq]))]
+                    out.append(con)
             metrics_out.append({"id": met["id"], "label": met["label"], "rows": out})
         if metrics_out:
             views.append({"axis": axis, "label": ax["label"], "total": bool(ax.get("total")), "metrics": metrics_out})
@@ -218,7 +232,7 @@ AXIS_LABEL = {"StatementBusinessSegmentsAxis": "Segment", "ProductOrServiceAxis"
 
 
 def build_industry(ticker, facts, labels, periods):
-    cfg = yaml.safe_load((dims.ROOT / "mapping" / "industry.yaml").read_text())
+    cfg = yaml.safe_load((dims.ROOT / "mapping" / "industry.yaml").read_text(encoding="utf-8"))
     ix = Idx(facts)
     sections = []
     for sec_ in cfg["sections"]:

@@ -19,5 +19,15 @@ lines:
     from_fy: 2009
     to_fy: 2011
     tags: [[-AccumulatedDepreciationDepletionAndAmortizationPropertyPlantAndEquipment, -aapl:AccumulatedDepreciationDepletionAndAmortizationPropertyPlantAndEquipmentAndCapitalizedSoftware]]
+  rep_da_total:
+    # FY2009-FY2017: Cash flow D&A used DepreciationAmortizationAndAccretionNet;
+    # in the 2017 10-K, DepreciationDepletionAndAmortization was PP&E depreciation only ($9,200M in FY2015).
+    from_fy: 2009
+    to_fy: 2017
+    tags: [[DepreciationAmortizationAndAccretionNet, DepreciationDepletionAndAmortization]]
+  common_div:
+    # Cash flow statement uses PaymentsOfDividends (incl. dividend equivalents);
+    # FY2016-FY2018Q1 also tagged PaymentsOfDividendsCommonStock in the equity note (excl. equivalents).
+    tags: [[-PaymentsOfDividends, -PaymentsOfDividendsCommonStock]]
 
 add_lines: []

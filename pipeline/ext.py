@@ -4,7 +4,7 @@ companyfacts only carries us-gaap/dei tags. When a mapping uses a company tag, t
 XBRL instance for each 10-K/10-Q in the needed date range and caches its non-dimensional
 company-prefix facts in data/raw/ext/<accn>.json.
 """
-import json, re, pathlib
+import io, json, pathlib
 import xml.etree.ElementTree as ET
 from sec import get, filings
 
@@ -24,12 +24,18 @@ def _instance_name(items):
 
 
 def _parse(xml_bytes, prefix, meta):
-    text = xml_bytes.decode("utf-8", "ignore")
-    ns = dict((p, u) for p, u in re.findall(r'xmlns:([\w-]+)="([^"]+)"', text))
+    ns = {}
+    root = None
+    for event, elem in ET.iterparse(io.BytesIO(xml_bytes), events=("start", "start-ns")):
+        if event == "start-ns":
+            p, u = elem
+            if p:
+                ns[p] = u
+        elif root is None:
+            root = elem
     uri = ns.get(prefix)
-    if not uri:
+    if not uri or root is None:
         return []
-    root = ET.fromstring(xml_bytes)
     ctx = {}
     for c in root.iter(XBRLI + "context"):
         dims = c.find(f"{XBRLI}entity/{XBRLI}segment") is not None or c.find(f"{XBRLI}scenario") is not None
@@ -59,7 +65,7 @@ def _parse(xml_bytes, prefix, meta):
     return out
 
 
-def ext_facts(raw_dir, cik, prefix, date_from, date_to, log=print):
+def ext_facts(raw_dir, cik, prefix, date_from, date_to, log=print, refresh=False):
     """Facts for company tags with this prefix from filings whose report date is in [date_from, date_to]."""
     raw_dir = pathlib.Path(raw_dir)
     cache = raw_dir / "ext"
@@ -69,7 +75,7 @@ def ext_facts(raw_dir, cik, prefix, date_from, date_to, log=print):
         if not (date_from <= f["report"] <= date_to):
             continue
         p = cache / f"{f['accn']}_{prefix}.json"
-        if not p.exists():
+        if refresh or not p.exists():
             nodash = f["accn"].replace("-", "")
             base = f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{nodash}"
             items = json.loads(get(f"{base}/index.json"))["directory"]["item"]
@@ -78,6 +84,6 @@ def ext_facts(raw_dir, cik, prefix, date_from, date_to, log=print):
             if name:
                 log(f"  ext: {f['form']} {f['report']} {name}")
                 facts = _parse(get(f"{base}/{name}"), prefix, {"accn": f["accn"], "filed": f["filed"], "form": f["form"]})
-            p.write_text(json.dumps(facts))
-        out.extend(json.loads(p.read_text()))
+            p.write_text(json.dumps(facts), encoding="utf-8")
+        out.extend(json.loads(p.read_text(encoding="utf-8")))
     return out
