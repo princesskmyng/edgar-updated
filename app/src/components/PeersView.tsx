@@ -1,13 +1,16 @@
 "use client";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { fmt, monthName } from "@/lib/format";
+import { growthPct } from "@/lib/calc";
+import { onActivate } from "@/lib/a11y";
 import { Chart } from "./Chart";
 
 
 type Peer = { ticker: string; name: string; fye: string; byFy: Record<number, Record<string, number | null>> };
 const COLS: { id: string; label: string; unit: "usd" | "pct" | "x"; f: (cur: Record<string, number | null>, prev?: Record<string, number | null>) => number | null }[] = [
   { id: "rev", label: "Revenue ($M)", unit: "usd", f: (c) => c.total_revenue ?? null },
-  { id: "g", label: "Revenue Growth", unit: "pct", f: (c, p) => (c.total_revenue != null && p?.total_revenue ? (c.total_revenue / p.total_revenue - 1) * 100 : null) },
+  { id: "g", label: "Revenue Growth", unit: "pct", f: (c, p) => growthPct(c.total_revenue, p?.total_revenue) },
   { id: "gm", label: "Gross Margin", unit: "pct", f: (c) => r(c.gross_profit, c.total_revenue) },
   { id: "om", label: "Operating Margin", unit: "pct", f: (c) => r(c.op_income, c.total_revenue) },
   { id: "nm", label: "Net Margin", unit: "pct", f: (c) => r(c.net_income, c.total_revenue) },
@@ -27,8 +30,8 @@ export function PeersView({ ticker, peers }: { ticker: string; peers: Peer[] }) 
   const rows = peers.map((p) => {
     const ys = Object.keys(p.byFy).map(Number).sort((a, b) => b - a);
     const y = fy === "latest" ? ys[0] : +fy;
-    const cur = p.byFy[y], prev = p.byFy[y - 1];
-    return { p, y, vals: Object.fromEntries(COLS.map((c) => [c.id, cur ? c.f(cur, prev) : null])) as Record<string, number | null> };
+    const cur = y != null ? p.byFy[y] : undefined, prev = y != null ? p.byFy[y - 1] : undefined;
+    return { p, y: cur ? y : null, vals: Object.fromEntries(COLS.map((c) => [c.id, cur ? c.f(cur, prev) : null])) as Record<string, number | null> };
   });
   const col = COLS.find((c) => c.id === metric)!;
   const sorted = [...rows].sort((a, b) => (b.vals[metric] ?? -Infinity) - (a.vals[metric] ?? -Infinity));
@@ -47,13 +50,14 @@ export function PeersView({ ticker, peers }: { ticker: string; peers: Peer[] }) 
       <div style={{ overflowX: "auto" }}>
       <table className="grid">
         <thead><tr><th>Company</th><th>FY</th>{COLS.map((c) => (
-          <th key={c.id} style={{ cursor: "pointer", color: c.id === metric ? "var(--blue)" : undefined }} onClick={() => setMetric(c.id)}>{c.label}</th>
+          <th key={c.id} style={{ cursor: "pointer", color: c.id === metric ? "var(--blue)" : undefined }} onClick={() => setMetric(c.id)}
+            role="button" tabIndex={0} aria-pressed={c.id === metric} onKeyDown={onActivate(() => setMetric(c.id))}>{c.label}</th>
         ))}</tr></thead>
         <tbody>
           {rows.map(({ p, y, vals }) => (
             <tr key={p.ticker} className={p.ticker === ticker ? "me" : ""}>
-              <td title={p.name}><a href={`/${p.ticker}/income-statement`}>{p.ticker}</a></td>
-              <td>FY{y} <span style={{ color: "var(--muted)" }}>({monthName(p.fye?.slice(0, 2))})</span></td>
+              <td title={p.name}><Link href={`/${p.ticker}/income-statement`}>{p.ticker}</Link></td>
+              <td>{y == null ? "–" : <>FY{y} <span style={{ color: "var(--muted)" }}>({monthName(p.fye?.slice(0, 2))})</span></>}</td>
               {COLS.map((c) => <td key={c.id}>{fmt(vals[c.id], c.unit)}</td>)}
             </tr>
           ))}

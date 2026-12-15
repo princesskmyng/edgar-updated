@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 import { getChangeLog, getCompany, getExtras, getPeerData, listCompanies } from "@/lib/data";
+import { dbExists } from "@/lib/db";
+import { SetupNeeded } from "@/components/SetupNeeded";
 import { NavPane, Shell } from "@/components/NavPane";
 import { VIEWS, PEER_LINES } from "@/lib/views";
 import { StatementView } from "@/components/StatementView";
@@ -19,6 +21,7 @@ const STATEMENTS: Record<string, ["IS" | "BS" | "CF", string]> = {
 };
 
 export default async function ViewPage({ params }: { params: Promise<{ ticker: string; view: string }> }) {
+  if (!dbExists()) return <SetupNeeded />;
   const { ticker: t, view } = await params;
   const ticker = t.toUpperCase();
   if (!VIEWS.some((g) => g.items.some(([k]) => k === view))) notFound();

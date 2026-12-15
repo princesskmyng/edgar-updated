@@ -16,8 +16,12 @@ export const fmt0 = (v: number) => NF[0].format(v);
 export const fmtN = (v: number, d: number) => NF[d].format(v);
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-export const mmmyy = (iso: string) => `${MON[+iso.slice(5, 7) - 1]}-${iso.slice(2, 4)}`;
-export const monthName = (mm: string) => MON[+mm - 1] || mm;
+/** "2025-09-27" -> "Sep-25". Blank or malformed dates show an en dash instead of "undefined-". */
+export function mmmyy(iso?: string | null) {
+  const mon = iso && /^\d{4}-\d{2}/.test(iso) ? MON[+iso.slice(5, 7) - 1] : undefined;
+  return mon ? `${mon}-${iso!.slice(2, 4)}` : "–";
+}
+export const monthName = (mm?: string | null) => (mm ? MON[+mm - 1] || mm : "–");
 export const plabel = (p: Period) => (p.q ? `Q${p.q} FY${String(p.fy).slice(2)}` : `FY${p.fy}`);
 export const filingUrl = (cik: number, accn: string) =>
   `https://www.sec.gov/Archives/edgar/data/${cik}/${accn.replace(/-/g, "")}/${accn}-index.htm`;

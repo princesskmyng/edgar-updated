@@ -1,13 +1,14 @@
 "use client";
 // Shared table for the Segments and Industry Specific pages: rows of values per period,
 // click a name to chart it, click a number to see the XBRL fact behind it.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CompanyData, Period } from "@/lib/types";
 import { buildModel } from "@/lib/model";
 import { filingUrl, fmt, fmtN, mmmyy, plabel } from "@/lib/format";
 import { usePrefs, visibleIdx } from "./Prefs";
 import { ChartModal } from "./ChartModal";
 import { RowMenu } from "./RowMenu";
+import { onActivate, useEscape } from "@/lib/a11y";
 import type { Field, FUnit } from "./fields";
 
 export interface NRow {
@@ -15,6 +16,8 @@ export interface NRow {
   unit?: FUnit; unitLabel?: string; A?: (number | null)[]; Q?: (number | null)[];
   srcA?: (any[] | null)[]; srcQ?: (any[] | null)[]; chartLabel?: string;
 }
+
+const noop = () => {};
 
 export const fmtCell = (v: number | null | undefined, unit?: FUnit) =>
   v == null ? "–" : unit === "num" ? fmtN(v, Math.abs(v) < 100 && v % 1 ? 2 : 0) : unit === "pct" ? `${fmtN(v, 2)}%` : fmt(v, unit);
@@ -29,6 +32,8 @@ export function NotesTable({ d, rows }: { d: CompanyData; rows: NRow[] }) {
   const [chart, setChart] = useState<string | null>(null);
   const [src, setSrc] = useState<{ row: NRow; i: number } | null>(null);
   const tw = useRef<HTMLDivElement>(null);
+  const closeSrc = useCallback(() => setSrc(null), []);
+  useEscape(src ? closeSrc : noop);
   useEffect(() => { if (tw.current) tw.current.scrollLeft = tw.current.scrollWidth; }, [freq, prefs.range, rows]);
   const data = rows.filter((r) => r[freq]);
   const fields: (Field & { unitLabel?: string })[] = data.map((r) => ({
@@ -42,6 +47,15 @@ export function NotesTable({ d, rows }: { d: CompanyData; rows: NRow[] }) {
     if (r.style === "itemhdr") { for (let j = k + 1; j < rows.length && rows[j].style === "sub"; j++) if (hasData(rows[j])) return true; return false; }
     return hasData(r);
   });
+  // Chart, plus the source panel for the latest period that has one (also the keyboard route to the panel).
+  const menuItems = (key: string): [string, () => void][] => {
+    const items: [string, () => void][] = [["Chart", () => setChart(key)]];
+    const row = rows.find((r) => r.key === key);
+    const srcs = row && (freq === "A" ? row.srcA : row.srcQ);
+    const last = srcs ? [...idx].reverse().find((i) => srcs[i]) : undefined;
+    if (row && last != null) items.push(["Source for latest period", () => setSrc({ row, i: last })]);
+    return items;
+  };
   return (
     <>
       <div className="tw" ref={tw}>
@@ -58,7 +72,9 @@ export function NotesTable({ d, rows }: { d: CompanyData; rows: NRow[] }) {
             ) : (
               <tr key={r.key} className={r.style === "bold" || r.style === "item" ? "bold" : ""}>
                 <td className={`lab clk${r.style === "sub" ? " ind" : ""}${r.style === "muted" ? " mut" : ""}`} title={r.label}
-                  onClick={(e) => setMenu({ key: r.key, x: e.clientX, y: e.clientY })}>
+                  tabIndex={0} aria-haspopup="menu"
+                  onClick={(e) => setMenu({ key: r.key, x: e.clientX, y: e.clientY })}
+                  onKeyDown={onActivate((e) => { const b = e.currentTarget.getBoundingClientRect(); setMenu({ key: r.key, x: b.left + 24, y: b.bottom - 4 }); })}>
                   {r.label}{r.unitLabel && r.style === "item" ? <span className="ul"> ({r.unitLabel})</span> : null}
                 </td>
                 {idx.map((i) => {
@@ -74,7 +90,7 @@ export function NotesTable({ d, rows }: { d: CompanyData; rows: NRow[] }) {
           </tbody>
         </table>
       </div>
-      {menu && <RowMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={[["Chart", () => setChart(menu.key)]]} />}
+      {menu && <RowMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={menuItems(menu.key)} />}
       {chart && <ChartModal m={m} P={P} idx={idx} fields={fields} initial={chart} onClose={() => setChart(null)} />}
       {src && (() => {
         const s = (freq === "A" ? src.row.srcA : src.row.srcQ)![src.i]!;

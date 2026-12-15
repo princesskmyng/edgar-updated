@@ -1,6 +1,7 @@
 "use client";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { Freq } from "@/lib/types";
+import { onActivate } from "@/lib/a11y";
 
 export interface Prefs { freq: Freq; split: boolean; range: string; navOpen: boolean }
 const DEFAULT: Prefs = { freq: "A", split: true, range: "all", navOpen: true };
@@ -10,7 +11,11 @@ const Ctx = createContext<{ prefs: Prefs; set: (p: Partial<Prefs>) => void }>({ 
 export function PrefsProvider({ children }: { children: React.ReactNode }) {
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT);
   useEffect(() => {
-    try { const s = localStorage.getItem("edgar-prefs"); if (s) setPrefs({ ...DEFAULT, ...JSON.parse(s) }); } catch {}
+    let saved: Partial<Prefs> = {};
+    try { const s = localStorage.getItem("edgar-prefs"); if (s) saved = JSON.parse(s); } catch {}
+    // On a phone the menu is a drawer over the page, so start with it closed (not saved).
+    const narrow = window.matchMedia("(max-width: 700px)").matches;
+    setPrefs({ ...DEFAULT, ...saved, ...(narrow ? { navOpen: false } : {}) });
   }, []);
   const set = (p: Partial<Prefs>) =>
     setPrefs((cur) => {
@@ -24,7 +29,8 @@ export const usePrefs = () => useContext(Ctx);
 
 export function Switch({ left, right, on, onChange }: { left: string; right: string; on: boolean; onChange: (v: boolean) => void }) {
   return (
-    <span className={`sw${on ? " on" : ""}`} onClick={() => onChange(!on)} role="switch" aria-checked={on}>
+    <span className={`sw${on ? " on" : ""}`} onClick={() => onChange(!on)} role="switch" aria-checked={on} aria-label={`${left} / ${right}`} tabIndex={0}
+      onKeyDown={onActivate(() => onChange(!on))}>
       <span className="off-l">{left}</span>
       <span className="track"><span className="knob" /></span>
       <span>{right}</span>

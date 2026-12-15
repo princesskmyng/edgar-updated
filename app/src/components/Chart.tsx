@@ -1,9 +1,9 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { fmtN } from "@/lib/format";
 
 export interface Series { name: string; values: (number | null)[]; color: string; colors?: (string | null)[] }
-interface Props { title: string; sub?: string; labels: string[]; series: Series[]; kind?: "bar" | "line"; unit?: "usd" | "pct" | "x" | "per_share" | "shares" | "num"; stacked?: boolean; height?: number; horizontal?: boolean }
+interface Props { title: string; sub?: string; labels: string[]; series: Series[]; kind?: "bar" | "line"; unit?: "usd" | "pct" | "x" | "per_share" | "shares" | "num"; stacked?: boolean; height?: number }
 
 const niceTicks = (lo: number, hi: number, n = 4) => {
   if (lo === hi) hi = lo + 1;
@@ -25,19 +25,26 @@ function axisFmt(ticks: number[], unit: Props["unit"]) {
   const pre = unit === "usd" ? "$" : "";
   return (v: number) => (v === 0 ? `${pre}0` : `${v < 0 ? "−" : ""}${pre}${fmtN(Math.abs(big ? v / 1000 : v), d)}${big ? "B" : unit === "usd" ? "M" : "M"}`);
 }
+const TIP_W = 190; // approximate tooltip width, used to keep it inside the chart
 const tipFmt = (v: number | null, unit: Props["unit"]) =>
   v == null ? "–" : unit === "pct" ? `${fmtN(v, 1)}%` : unit === "x" ? `${fmtN(v, 1)}x` : unit === "per_share" ? `$${fmtN(v, 2)}` : unit === "usd" ? `${v < 0 ? "−" : ""}$${fmtN(Math.abs(v), 0)}M` : unit === "num" ? fmtN(v, Math.abs(v) < 100 && v % 1 ? 2 : 0) : `${fmtN(v, 0)}M`;
 
 export function Chart({ title, sub, labels, series: S, kind = "bar", unit = "usd", stacked = false, height = 230 }: Props) {
   const box = useRef<HTMLDivElement>(null);
-  const [W, setW] = useState(900);
+  // Width comes from the container, measured before the first paint (no 900px flash), then kept in sync.
+  const [W, setW] = useState(0);
   const [hover, setHover] = useState<{ i: number; x: number; y: number } | null>(null);
-  useEffect(() => {
-    const ro = new ResizeObserver(([e]) => setW(Math.max(320, e.contentRect.width)));
-    if (box.current) ro.observe(box.current);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => setW(Math.max(200, Math.floor(el.clientWidth)));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
     return () => ro.disconnect();
   }, []);
   const H = height, pad = { l: 52, r: 12, t: 10, b: 24 };
+  if (!W) return <div className="chart" ref={box} style={{ minHeight: H }} />;
   const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b, n = Math.max(1, labels.length);
   let lo = 0, hi = 0;
   labels.forEach((_, i) => {
@@ -95,6 +102,7 @@ export function Chart({ title, sub, labels, series: S, kind = "bar", unit = "usd
     <div className="chart" ref={box}>
       {title && <h3>{title}</h3>}
       {sub && <div className="cs">{sub}</div>}
+      <div className="plot">
       <svg width={W} height={H} role="img" aria-label={title}
         onMouseMove={(e) => {
           const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect(), mx = e.clientX - r.left;
@@ -115,13 +123,14 @@ export function Chart({ title, sub, labels, series: S, kind = "bar", unit = "usd
         {hover && kind === "bar" && <rect x={pad.l + band * hover.i} y={pad.t} width={band} height={ih} fill="rgba(0,0,0,0.04)" />}
         {marks}
       </svg>
-      {S.length > 1 && <div className="lg">{S.map((s) => <span key={s.name}><i style={{ background: s.color }} />{s.name}</span>)}</div>}
       {hover && (
-        <div className="tip" style={{ left: Math.min(hover.x + 14, W - 180), top: hover.y + 30 }}>
+        <div className="tip" style={{ left: Math.max(4, hover.x + 14 + TIP_W > W ? hover.x - 14 - TIP_W : hover.x + 14), top: Math.max(0, Math.min(hover.y + 12, H - (22 + 17 * S.length))) }}>
           <b>{labels[hover.i]}</b>
           {S.map((s) => <div className="row" key={s.name}><span>{S.length > 1 && <i style={{ background: s.color }} />}{s.name}</span><span>{tipFmt(s.values[hover.i], unit)}</span></div>)}
         </div>
       )}
+      </div>
+      {S.length > 1 && <div className="lg">{S.map((s) => <span key={s.name}><i style={{ background: s.color }} />{s.name}</span>)}</div>}
     </div>
   );
 }

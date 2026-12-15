@@ -1,5 +1,6 @@
 // Ratio definitions shared by the ratios page and the pop-up charts.
 import { val, type Model } from "@/lib/model";
+import { growthPct } from "@/lib/calc";
 
 type F = (m: Model, i: number) => number | null;
 const div = (a: number | null, b: number | null) => (a == null || b == null || b === 0 ? null : a / b);
@@ -9,8 +10,8 @@ const avg = (m: Model, id: string, i: number) => {
   return a == null ? null : b == null ? a : (a + b) / 2;
 };
 const growth = (id: string): F => (m, i) => {
-  const lag = m.freq === "A" ? 1 : 4, a = val(m, id, i), b = val(m, id, i - lag);
-  return a == null || b == null || b === 0 ? null : (a / Math.abs(b) - 1) * 100;
+  const lag = m.freq === "A" ? 1 : 4;
+  return growthPct(val(m, id, i), val(m, id, i - lag));
 };
 const ann = (m: Model) => (m.freq === "Q" ? 4 : 1);
 const debt = (m: Model, i: number) => {

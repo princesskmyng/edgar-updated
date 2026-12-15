@@ -24,9 +24,13 @@ a:hover { text-decoration: underline; }
 
 /* nav pane */
 nav.pane { background: var(--nav-bg); border-right: 1px solid var(--line); position: relative; }
-.shell.collapsed nav.pane { overflow: hidden; }
+/* Collapsed: the column is 0px wide. Only the contents (.pane-in) are hidden, never the nav itself, so the
+   toggle button (positioned just outside the pane) is not clipped and can always reopen the menu. */
+.shell.collapsed nav.pane { border-right: 0; }
+.shell.collapsed .pane-in { display: none; }
 .pane .index { display: flex; justify-content: space-between; align-items: center; background: var(--index); color: #fff; font-weight: 700; padding: 10px 14px; cursor: pointer; text-transform: uppercase; font-size: 15px; }
-.pane .collapse { position: absolute; right: -14px; top: 6px; width: 14px; height: 22px; background: #ddd; border: 1px solid #ccc; border-left: 0; font-size: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #555; z-index: 5; }
+.pane .collapse { position: absolute; right: -14px; top: 6px; width: 14px; height: 22px; padding: 0; font-family: inherit; background: #ddd; border: 1px solid #ccc; border-left: 0; font-size: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #555; z-index: 5; }
+.pane .collapse:hover { background: #cfcfcf; }
 .pane .grp { border-bottom: 1px solid var(--line); }
 .pane .gh { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px 8px; font-weight: 700; color: var(--navy); text-transform: uppercase; cursor: pointer; font-size: 14px; line-height: 1.15; }
 .pane .gh .car { font-size: 10px; color: var(--navy); }
@@ -99,6 +103,7 @@ aside.panel code { font-size: 11px; color: var(--ink-2); word-break: break-all; 
 .chart h3 { font-size: 16px; margin: 0 0 6px; font-weight: 700; }
 .chart .cs { color: var(--muted); font-size: 12.5px; margin: -4px 0 4px; }
 .chart { position: relative; }
+.plot { position: relative; }
 .lg { display: flex; justify-content: center; gap: 18px; font-size: 12px; color: var(--ink-2); margin-top: 2px; }
 .lg i { display: inline-block; width: 12px; height: 9px; margin-right: 5px; vertical-align: 0; }
 .tip { position: absolute; pointer-events: none; background: #fff; border: 1px solid #ccc; border-radius: 3px; box-shadow: 0 3px 10px rgba(0,0,0,0.15); padding: 6px 9px; font-size: 12px; z-index: 10; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -139,10 +144,45 @@ table.grid tr.me td { background: #f2f7fd; font-weight: 700; }
 .mfoot { display: flex; gap: 22px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2); margin-top: 6px; }
 .rowmenu { position: fixed; z-index: 55; background: #fff; border: 1px solid #bbb; box-shadow: 0 4px 14px rgba(0,0,0,0.18); min-width: 170px; }
 .rowmenu div { padding: 7px 12px; cursor: pointer; font-size: 13.5px; }
-.rowmenu div:hover { background: var(--hover); }
+.rowmenu div:hover, .rowmenu div:focus { background: var(--hover); outline: none; }
 table.st td.lab.clk { cursor: pointer; }
 table.st td.lab.clk:hover { color: var(--blue); }
 
 table.st td.lab.ind { padding-left: 34px; color: var(--ink-2); }
 table.st td.mut { color: var(--muted); font-style: italic; }
 table.st .ul { font-weight: 400; color: var(--muted); font-size: 12px; }
+
+/* keyboard focus */
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+table.st td:focus-visible, table.st th:focus-visible, .pane .index:focus-visible, .pane .gh:focus-visible { outline-offset: -2px; }
+.sw:focus-visible { outline-offset: 3px; border-radius: 4px; }
+
+/* shown instead of a server error when the database hasn't been built */
+.setup { max-width: 640px; margin: 64px auto; padding: 0 20px; }
+.setup h1 { font-size: 22px; margin: 0 0 10px; color: var(--navy); }
+.setup pre { background: #f3f3f3; border: 1px solid var(--line); padding: 12px 14px; overflow: auto; font-size: 13px; }
+.setup code { background: #f3f3f3; padding: 1px 4px; }
+
+/* narrow screens: the menu becomes a drawer, the label column and pop-ups shrink */
+@media (max-width: 700px) {
+  .chead { flex-direction: column; align-items: flex-start; gap: 6px; padding: 8px 12px 6px; }
+  .chead .meta { flex-wrap: wrap; gap: 4px 16px; font-size: 12px; }
+  .shell, .shell.collapsed { grid-template-columns: 1fr; }
+  nav.pane { position: fixed; top: 0; left: 0; bottom: 0; width: min(280px, 85vw); z-index: 40; box-shadow: 4px 0 16px rgba(0,0,0,0.2); }
+  .shell.collapsed nav.pane { width: 0; box-shadow: none; }
+  .pane-in { height: 100%; overflow: auto; padding-bottom: 72px; }
+  /* floating menu button, bottom-left, so it never covers the page heading */
+  .pane .collapse { position: fixed; left: 10px; bottom: 14px; right: auto; top: auto; width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--blue-dark); background: var(--blue); color: #fff; font-size: 14px; box-shadow: 0 2px 8px rgba(0,0,0,0.3); z-index: 45; }
+  .pane .collapse:hover { background: var(--blue-dark); }
+  main.content { padding: 10px 12px 76px; }
+  .toolbar { gap: 10px 16px; }
+  .toolbar h2 { flex: 1 1 100%; margin: 0; }
+  table.st th, table.st td { padding: 4px 6px; }
+  table.st .lab { min-width: 150px; max-width: 150px; }
+  table.st td.num { min-width: 70px; }
+  .tw { max-height: calc(100vh - 170px); }
+  aside.panel { width: 100vw; border-left: 0; }
+  .modal { width: 98vw; padding: 0 10px 10px; }
+  .mhead { margin: 0 -10px 10px; }
+  .legendnote { gap: 4px 14px; }
+}
