@@ -14,14 +14,7 @@ export function RatiosView({ d }: { d: CompanyData }) {
   const m = useMemo(() => buildModel(d, prefs.freq, prefs.split), [d, prefs.freq, prefs.split]);
   const P = d.periods[prefs.freq];
   const idx = visibleIdx(P.length, prefs.range, prefs.freq);
-  const fyGroups: { fy: number; count: number }[] = [];
-  if (prefs.freq === "Q") for (const i of idx) {
-    const fy = P[i].fy, last = fyGroups[fyGroups.length - 1];
-    if (last?.fy === fy) last.count++;
-    else fyGroups.push({ fy, count: 1 });
-  }
   const tw = useRef<HTMLDivElement>(null);
-  const [selectedRow, setSelectedRow] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [chart, setChart] = useState<string | null>(null);
   const fields = useMemo(() => buildFields(m), [m]);
@@ -32,30 +25,14 @@ export function RatiosView({ d }: { d: CompanyData }) {
       <div className="units">Quarterly returns and turnover are annualized. Growth is versus the same period a year earlier.</div>
       <div className="tw" ref={tw}>
         <table className="st">
-          <thead>
-            {prefs.freq === "Q" && <tr className="fy-groups">
-              <th className="lab">Fiscal year</th>
-              {fyGroups.map(({ fy, count }) => <th key={fy} colSpan={count}>FY{String(fy).slice(2)}</th>)}
-            </tr>}
-            <tr className={prefs.freq === "Q" ? "quarters" : undefined}>
-              <th className="lab">{prefs.freq === "A" ? "For the Fiscal Period Ending" : "For the Quarter Ending"}</th>
-              {idx.map((i) => {
-                const boundary = prefs.freq === "Q" ? [P[i - 1]?.fy !== P[i].fy ? "fy-start" : "", P[i + 1]?.fy !== P[i].fy ? "fy-end" : ""].filter(Boolean).join(" ") : "";
-                return <th key={i} className={boundary}>{plabel(P[i])}<span className="d">{mmmyy(P[i].end)}</span></th>;
-              })}
-            </tr>
-          </thead>
+          <thead><tr><th className="lab">{prefs.freq === "A" ? "For the Fiscal Period Ending" : "For the Quarter Ending"}</th>
+            {idx.map((i) => <th key={i}>{plabel(P[i])}<span className="d">{mmmyy(P[i].end)}</span></th>)}</tr></thead>
           <tbody>
             {METRIC_GROUPS.map((g) => [
-              <tr key={g.group} className="hdr"><td className="lab">{g.group}</td>{idx.map((i) => <td key={i} className={prefs.freq === "Q" ? [P[i - 1]?.fy !== P[i].fy ? "fy-start" : "", P[i + 1]?.fy !== P[i].fy ? "fy-end" : ""].filter(Boolean).join(" ") : ""} />)}</tr>,
+              <tr key={g.group} className="hdr"><td className="lab">{g.group}</td>{idx.map((i) => <td key={i} />)}</tr>,
               ...g.items.map((x) => (
-                <tr key={x.id} className={selectedRow === x.id ? "row-sel" : ""}>
-                  <td className="lab clk" onClick={(e) => { setSelectedRow(x.id); setMenu({ id: `ratio:${x.id}`, x: e.clientX, y: e.clientY }); }}>{x.label}</td>
-                  {idx.map((i) => {
-                    const boundary = prefs.freq === "Q" ? [P[i - 1]?.fy !== P[i].fy ? "fy-start" : "", P[i + 1]?.fy !== P[i].fy ? "fy-end" : ""].filter(Boolean).join(" ") : "";
-                    return <td key={i} className={`num ${boundary}`} style={{ cursor: "default" }} onClick={() => setSelectedRow(x.id)}>{fmt(x.f(m, i), x.unit)}</td>;
-                  })}
-                </tr>
+                <tr key={x.id}><td className="lab clk" onClick={(e) => setMenu({ id: `ratio:${x.id}`, x: e.clientX, y: e.clientY })}>{x.label}</td>
+                  {idx.map((i) => <td key={i} className="num" style={{ cursor: "default" }}>{fmt(x.f(m, i), x.unit)}</td>)}</tr>
               )),
             ])}
           </tbody>

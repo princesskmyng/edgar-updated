@@ -33,8 +33,7 @@ export default async function ViewPage({ params }: { params: Promise<{ ticker: s
   } else if (view === "changes") {
     const d = getCompany(ticker);
     if (!d) notFound();
-    const changes = getChangeLog(ticker).map((row) => ({ ...row }));
-    body = <ChangeLogView rows={changes} corrections={d.corrections} />;
+    body = <ChangeLogView rows={getChangeLog(ticker)} corrections={d.corrections} />;
   } else {
     const d = getCompany(ticker);
     if (!d) notFound();

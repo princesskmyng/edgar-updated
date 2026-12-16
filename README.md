@@ -48,13 +48,6 @@ If `python` isn't found on Windows, use `py pipeline/build.py ...`.
 3. Rebuild. Every changed value is recorded in the database with the correction ID. In the app, changed cells are
    underlined; click one to see was/now and why. The Change Log page lists all changes.
 
-## Front-end updates (16 December 2026)
-
-- Statement rows highlight when selected; clicking a value still opens its source details. The selected-row color was darkened slightly.
-- Segments, Industry Specific and Key Ratios rows also highlight when selected.
-- Quarterly statement, segment, industry and ratio tables group periods by fiscal year, with thin divider lines between years and Q1/Q4 emphasis where shown.
-- Change Log rows highlight when selected, and its tables use simple row rules rather than an outer border.
-
 ## How values are picked
 
 - Ranked tag lists per line; first tag with a value wins. Balancing lines (*) make each statement tie to reported totals.

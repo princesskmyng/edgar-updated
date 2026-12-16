@@ -27,17 +27,10 @@ export function NotesTable({ d, rows }: { d: CompanyData; rows: NRow[] }) {
   const freq = prefs.freq;
   const P: Period[] = d.periods[freq];
   const idx = visibleIdx(P.length, prefs.range, freq);
-  const fyGroups: { fy: number; count: number }[] = [];
-  if (freq === "Q") for (const i of idx) {
-    const fy = P[i].fy, last = fyGroups[fyGroups.length - 1];
-    if (last?.fy === fy) last.count++;
-    else fyGroups.push({ fy, count: 1 });
-  }
   const m = useMemo(() => buildModel(d, freq, prefs.split), [d, freq, prefs.split]);
   const [menu, setMenu] = useState<{ key: string; x: number; y: number } | null>(null);
   const [chart, setChart] = useState<string | null>(null);
   const [src, setSrc] = useState<{ row: NRow; i: number } | null>(null);
-  const [selectedRow, setSelectedRow] = useState<string | null>(null);
   const tw = useRef<HTMLDivElement>(null);
   const closeSrc = useCallback(() => setSrc(null), []);
   useEscape(src ? closeSrc : noop);
@@ -67,37 +60,27 @@ export function NotesTable({ d, rows }: { d: CompanyData; rows: NRow[] }) {
     <>
       <div className="tw" ref={tw}>
         <table className="st">
-          <thead>
-            {freq === "Q" && <tr className="fy-groups">
-              <th className="lab">Fiscal year</th>
-              {fyGroups.map(({ fy, count }) => <th key={fy} colSpan={count}>FY{String(fy).slice(2)}</th>)}
-            </tr>}
-            <tr className={freq === "Q" ? "quarters" : undefined}>
-              <th className="lab">{freq === "A" ? "For the Fiscal Period Ending" : "For the Quarter Ending"}</th>
-              {idx.map((i) => {
-                const boundary = freq === "Q" ? [P[i - 1]?.fy !== P[i].fy ? "fy-start" : "", P[i + 1]?.fy !== P[i].fy ? "fy-end" : ""].filter(Boolean).join(" ") : "";
-                return <th key={i} className={boundary}>{plabel(P[i])}<span className="d">{mmmyy(P[i].end)}</span></th>;
-              })}
-            </tr>
-          </thead>
+          <thead><tr>
+            <th className="lab">{freq === "A" ? "For the Fiscal Period Ending" : "For the Quarter Ending"}</th>
+            {idx.map((i) => <th key={i}>{plabel(P[i])}<span className="d">{mmmyy(P[i].end)}</span></th>)}
+          </tr></thead>
           <tbody>
             {visible.map((r) => r.style === "hdr" ? (
-              <tr key={r.key} className="hdr"><td className="lab">{r.label}</td>{idx.map((i) => <td key={i} className={freq === "Q" ? [P[i - 1]?.fy !== P[i].fy ? "fy-start" : "", P[i + 1]?.fy !== P[i].fy ? "fy-end" : ""].filter(Boolean).join(" ") : ""} />)}</tr>
+              <tr key={r.key} className="hdr"><td className="lab">{r.label}</td>{idx.map((i) => <td key={i} />)}</tr>
             ) : r.style === "itemhdr" ? (
-              <tr key={r.key} className="bold"><td className="lab">{r.label}{r.unitLabel ? <span className="ul"> ({r.unitLabel})</span> : null}</td>{idx.map((i) => <td key={i} className={freq === "Q" ? [P[i - 1]?.fy !== P[i].fy ? "fy-start" : "", P[i + 1]?.fy !== P[i].fy ? "fy-end" : ""].filter(Boolean).join(" ") : ""} />)}</tr>
+              <tr key={r.key} className="bold"><td className="lab">{r.label}{r.unitLabel ? <span className="ul"> ({r.unitLabel})</span> : null}</td>{idx.map((i) => <td key={i} />)}</tr>
             ) : (
-              <tr key={r.key} className={`${r.style === "bold" || r.style === "item" ? "bold" : ""} ${selectedRow === r.key ? "row-sel" : ""}`}>
+              <tr key={r.key} className={r.style === "bold" || r.style === "item" ? "bold" : ""}>
                 <td className={`lab clk${r.style === "sub" ? " ind" : ""}${r.style === "muted" ? " mut" : ""}`} title={r.label}
                   tabIndex={0} aria-haspopup="menu"
-                  onClick={(e) => { setSelectedRow(r.key); setMenu({ key: r.key, x: e.clientX, y: e.clientY }); }}
-                  onKeyDown={onActivate((e) => { setSelectedRow(r.key); const b = e.currentTarget.getBoundingClientRect(); setMenu({ key: r.key, x: b.left + 24, y: b.bottom - 4 }); })}>
+                  onClick={(e) => setMenu({ key: r.key, x: e.clientX, y: e.clientY })}
+                  onKeyDown={onActivate((e) => { const b = e.currentTarget.getBoundingClientRect(); setMenu({ key: r.key, x: b.left + 24, y: b.bottom - 4 }); })}>
                   {r.label}{r.unitLabel && r.style === "item" ? <span className="ul"> ({r.unitLabel})</span> : null}
                 </td>
                 {idx.map((i) => {
                   const v = r[freq]![i], s = (freq === "A" ? r.srcA : r.srcQ)?.[i];
-                  const boundary = freq === "Q" ? [P[i - 1]?.fy !== P[i].fy ? "fy-start" : "", P[i + 1]?.fy !== P[i].fy ? "fy-end" : ""].filter(Boolean).join(" ") : "";
                   return (
-                    <td key={i} className={`num ${boundary}${s && s[6] ? " deriv" : ""}${r.style === "muted" ? " mut" : ""}`} onClick={() => { setSelectedRow(r.key); if (s) setSrc({ row: r, i }); }}>
+                    <td key={i} className={`num${s && s[6] ? " deriv" : ""}${r.style === "muted" ? " mut" : ""}`} onClick={() => s && setSrc({ row: r, i })}>
                       {fmtCell(v, r.unit)}
                     </td>
                   );
