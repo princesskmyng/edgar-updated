@@ -55,14 +55,21 @@ export function StatementView({ d, st, title }: { d: CompanyData; st: "IS" | "BS
   const m = useMemo(() => buildModel(d, prefs.freq, prefs.split), [d, prefs.freq, prefs.split]);
   const P = d.periods[prefs.freq];
   const idx = visibleIdx(P.length, prefs.range, prefs.freq);
+  const fyGroups: { fy: number; count: number }[] = [];
+  if (prefs.freq === "Q") for (const i of idx) {
+    const fy = P[i].fy, last = fyGroups[fyGroups.length - 1];
+    if (last?.fy === fy) last.count++;
+    else fyGroups.push({ fy, count: 1 });
+  }
   const [openRows, setOpenRows] = useState<Set<string>>(new Set());
+  const [selectedRow, setSelectedRow] = useState<string | null>(null);
   const [sel, setSel] = useState<{ id: string; i: number } | null>(null);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [chart, setChart] = useState<string | null>(null);
   const fields = useMemo(() => buildFields(m), [m]);
   const tw = useRef<HTMLDivElement>(null);
   useEffect(() => { if (tw.current) tw.current.scrollLeft = tw.current.scrollWidth; }, [prefs.freq, prefs.range, st]);
-  useEffect(() => setSel(null), [prefs.freq, st]);
+  useEffect(() => { setSel(null); setSelectedRow(null); }, [prefs.freq, st]);
   const lines = d.lines.filter((l) => l.st === st && !l.hidden);
   const checks = d.checks[prefs.freq];
 
@@ -91,12 +98,17 @@ export function StatementView({ d, st, title }: { d: CompanyData; st: "IS" | "BS
       <div className="tw" ref={tw}>
         <table className="st">
           <thead>
-            <tr>
+            {prefs.freq === "Q" && <tr className="fy-groups">
+              <th className="lab">Fiscal year</th>
+              {fyGroups.map(({ fy, count }) => <th key={fy} colSpan={count}>FY{String(fy).slice(2)}</th>)}
+            </tr>}
+            <tr className={prefs.freq === "Q" ? "quarters" : undefined}>
               <th className="lab">{prefs.freq === "A" ? "For the Fiscal Period Ending" : "For the Quarter Ending"}</th>
               {idx.map((i) => {
                 const fail = (checks[i] || []).some((c) => c.status === "fail");
+                const quarterClass = prefs.freq === "Q" && (P[i].q === 1 || P[i].q === 4) ? `q${P[i].q}` : "";
                 return (
-                  <th key={i}>{plabel(P[i])}{fail && <span className="flag" title="A data check failed for this period" />}
+                  <th key={i} className={quarterClass}>{plabel(P[i])}{fail && <span className="flag" title="A data check failed for this period" />}
                     <span className="d">{mmmyy(P[i].end)}</span></th>
                 );
               })}
@@ -110,11 +122,11 @@ export function StatementView({ d, st, title }: { d: CompanyData; st: "IS" | "BS
               const toggle = () => { const s = new Set(openRows); open ? s.delete(l.id) : s.add(l.id); setOpenRows(s); };
               const tip = l.kind === "plug" ? "Balancing line: reported total less the other lines." : l.note || "";
               return [
-                <tr key={l.id} className={`${l.bold ? "bold" : ""} ${l.memo ? "memo" : ""}`}>
+                <tr key={l.id} className={`${l.bold ? "bold" : ""} ${l.memo ? "memo" : ""} ${selectedRow === l.id ? "row-sel" : ""}`}>
                   <td className={`lab${l.kind === "meta" ? "" : " clk"}`} title={tip}
                     tabIndex={l.kind === "meta" ? undefined : 0} aria-haspopup={l.kind === "meta" ? undefined : "menu"}
-                    onClick={(e) => { if (l.kind !== "meta" && !(e.target as HTMLElement).classList.contains("tog")) setMenu({ id: l.id, x: e.clientX, y: e.clientY }); }}
-                    onKeyDown={l.kind === "meta" ? undefined : onActivate((e) => { const b = e.currentTarget.getBoundingClientRect(); setMenu({ id: l.id, x: b.left + 24, y: b.bottom - 4 }); })}>
+                    onClick={(e) => { if (l.kind !== "meta" && !(e.target as HTMLElement).classList.contains("tog")) { setSelectedRow(l.id); setMenu({ id: l.id, x: e.clientX, y: e.clientY }); } }}
+                    onKeyDown={l.kind === "meta" ? undefined : onActivate((e) => { setSelectedRow(l.id); const b = e.currentTarget.getBoundingClientRect(); setMenu({ id: l.id, x: b.left + 24, y: b.bottom - 4 }); })}>
                     <span className="tog" onClick={canOpen ? toggle : undefined} role={canOpen ? "button" : undefined} tabIndex={canOpen ? 0 : undefined}
                       aria-expanded={canOpen ? open : undefined} aria-label={canOpen ? `${open ? "Hide" : "Show"} XBRL tags for ${l.label}` : undefined}
                       onKeyDown={canOpen ? onActivate(toggle) : undefined}>{canOpen ? (open ? "⊟" : "⊞") : ""}</span>
@@ -123,10 +135,11 @@ export function StatementView({ d, st, title }: { d: CompanyData; st: "IS" | "BS
                   {idx.map((i) => {
                     const c = d.cells[prefs.freq][l.id]?.[i];
                     const changed = d.history[`${prefs.freq}|${P[i].id}|${l.id}`];
-                    const cls = ["num", c?.c === "D" ? "deriv" : "", c?.c === "M" ? "manual" : "", changed?.some((h) => h.correction) ? "chg" : "",
+                    const quarterClass = prefs.freq === "Q" && (P[i].q === 1 || P[i].q === 4) ? `q${P[i].q}` : "";
+                    const cls = ["num", quarterClass, c?.c === "D" ? "deriv" : "", c?.c === "M" ? "manual" : "", changed?.some((h) => h.correction) ? "chg" : "",
                       sel && sel.id === l.id && sel.i === i ? "sel" : ""].join(" ");
                     return (
-                      <td key={i} className={cls} onClick={() => setSel({ id: l.id, i })}>
+                      <td key={i} className={cls} onClick={() => { setSelectedRow(l.id); setSel({ id: l.id, i }); }}>
                         {l.kind === "meta" ? c?.t || "" : fmt(m.cols[i][l.id], l.unit)}
                         {l.kind !== "meta" && c?.r ? <sup className="r">r</sup> : null}
                       </td>
@@ -147,6 +160,7 @@ export function StatementView({ d, st, title }: { d: CompanyData; st: "IS" | "BS
         </table>
       </div>
       <div className="legendnote">
+        {prefs.freq === "Q" && <span>Shaded columns = Q1 and Q4 · grouped by fiscal year</span>}
         <span><i>Italic</i> = derived from year-to-date figures (Q4 = full year less 9 months)</span>
         <span>* = balancing line</span>
         <span><span className="manual">Dotted underline</span> = manual entry</span>
